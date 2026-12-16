@@ -1,0 +1,791 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Studio appearance, username/password account identity, full artist profile, and sort preferences for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID."
+        },
+        "email": {
+          "type": "string",
+          "description": "Internal synthetic or legacy account email bound in Firebase Auth."
+        },
+        "username": {
+          "type": "string",
+          "description": "User-chosen handle (3-20 lowercase alphanumeric or underscore)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Artist or creator display name."
+        },
+        "profileSetupDone": {
+          "type": "boolean",
+          "description": "Whether initial profile onboarding was completed."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Artist biography."
+        },
+        "roles": {
+          "type": "string",
+          "description": "Comma-separated creative roles (e.g., Songwriter, Producer)."
+        },
+        "location": {
+          "type": "string",
+          "description": "City or region."
+        },
+        "avatarFileName": {
+          "type": "string",
+          "description": "Local avatar image or animated GIF filename."
+        },
+        "bannerMode": {
+          "type": "string",
+          "enum": ["solid", "grad", "media"],
+          "description": "Profile banner background style."
+        },
+        "bannerFileName": {
+          "type": "string",
+          "description": "Local banner image or animated GIF filename."
+        },
+        "bannerAH": {
+          "type": "integer",
+          "description": "Banner primary color hue (0-360)."
+        },
+        "bannerAS": {
+          "type": "integer",
+          "description": "Banner primary color saturation (0-100)."
+        },
+        "bannerAL": {
+          "type": "integer",
+          "description": "Banner primary color lightness (10-90)."
+        },
+        "bannerBH": {
+          "type": "integer",
+          "description": "Banner secondary color hue (0-360)."
+        },
+        "bannerBS": {
+          "type": "integer",
+          "description": "Banner secondary color saturation (0-100)."
+        },
+        "bannerBL": {
+          "type": "integer",
+          "description": "Banner secondary color lightness (10-90)."
+        },
+        "availabilityStatus": {
+          "type": "string",
+          "enum": ["open", "studio", "writing", "mixing", "busy", "offline"],
+          "description": "Current collaboration/studio availability status."
+        },
+        "dawSetup": {
+          "type": "string",
+          "description": "Primary DAW, instruments, or studio rig summary."
+        },
+        "socialHandle": {
+          "type": "string",
+          "description": "Primary social handle."
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "Artist website or link-in-bio URL."
+        },
+        "showEmailOnProfile": {
+          "type": "boolean",
+          "description": "Whether account email is shown on the user's public profile."
+        },
+        "pinnedTrackId": {
+          "type": "string",
+          "description": "Pinned spotlight track ID showcased on the artist profile."
+        },
+        "pinnedFolderId": {
+          "type": "string",
+          "description": "Pinned spotlight project folder ID showcased on the artist profile."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["auto", "light", "dark"],
+          "description": "Appearance theme preference."
+        },
+        "fxEnabled": {
+          "type": "boolean",
+          "description": "Whether falling geometric background shapes are enabled."
+        },
+        "accentMode": {
+          "type": "string",
+          "enum": ["solid", "grad"],
+          "description": "Accent style mode (solid or two-stop gradient)."
+        },
+        "accentAH": {
+          "type": "integer",
+          "description": "Primary accent hue (0-360)."
+        },
+        "accentAS": {
+          "type": "integer",
+          "description": "Primary accent saturation (0-100)."
+        },
+        "accentAL": {
+          "type": "integer",
+          "description": "Primary accent lightness (25-80)."
+        },
+        "accentBH": {
+          "type": "integer",
+          "description": "Secondary accent hue (0-360)."
+        },
+        "accentBS": {
+          "type": "integer",
+          "description": "Secondary accent saturation (0-100)."
+        },
+        "accentBL": {
+          "type": "integer",
+          "description": "Secondary accent lightness (25-80)."
+        },
+        "accentAngleDeg": {
+          "type": "integer",
+          "description": "Linear gradient direction angle in degrees (0-360)."
+        },
+        "hubSort": {
+          "type": "string",
+          "enum": ["modified", "created", "alpha", "status", "custom"],
+          "description": "Sort mode on the Hub screen."
+        },
+        "folderSort": {
+          "type": "string",
+          "enum": ["modified", "created", "alpha", "status", "custom"],
+          "description": "Sort mode inside project folders."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "userId",
+        "email",
+        "username",
+        "displayName",
+        "profileSetupDone",
+        "bio",
+        "roles",
+        "location",
+        "avatarFileName",
+        "bannerMode",
+        "bannerFileName",
+        "bannerAH",
+        "bannerAS",
+        "bannerAL",
+        "bannerBH",
+        "bannerBS",
+        "bannerBL",
+        "availabilityStatus",
+        "dawSetup",
+        "socialHandle",
+        "websiteUrl",
+        "pinnedTrackId",
+        "theme",
+        "fxEnabled",
+        "accentMode",
+        "accentAH",
+        "accentAS",
+        "accentAL",
+        "accentBH",
+        "accentBS",
+        "accentBL",
+        "hubSort",
+        "folderSort",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "PII-free public artist directory entry searchable by username or display name.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase user UID." },
+        "username": { "type": "string", "description": "Searchable handle (3-20 lowercase alphanumeric or underscore)." },
+        "displayName": { "type": "string", "description": "Artist display name." },
+        "bio": { "type": "string", "description": "Artist biography." },
+        "roles": { "type": "string", "description": "Comma-separated creative roles." },
+        "location": { "type": "string", "description": "City or region." },
+        "availabilityStatus": {
+          "type": "string",
+          "enum": ["open", "studio", "writing", "mixing", "busy", "offline"],
+          "description": "Current studio availability."
+        },
+        "dawSetup": { "type": "string", "description": "DAW and studio gear summary." },
+        "socialHandle": { "type": "string", "description": "Primary social handle." },
+        "websiteUrl": { "type": "string", "description": "Artist website URL." },
+        "showEmailOnProfile": { "type": "boolean", "description": "Whether account email is publicly visible." },
+        "publicEmail": { "type": "string", "description": "Opt-in public contact email (empty when hidden)." },
+        "bannerMode": { "type": "string", "enum": ["solid", "grad", "media"] },
+        "bannerAH": { "type": "integer" },
+        "bannerAS": { "type": "integer" },
+        "bannerAL": { "type": "integer" },
+        "bannerBH": { "type": "integer" },
+        "bannerBS": { "type": "integer" },
+        "bannerBL": { "type": "integer" },
+        "pinnedTrackId": { "type": "string" },
+        "pinnedTrackTitle": { "type": "string" },
+        "pinnedFolderId": { "type": "string" },
+        "pinnedFolderName": { "type": "string" },
+        "discoverable": { "type": "boolean", "description": "Always true for active searchable artist profiles." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "username",
+        "displayName",
+        "bio",
+        "roles",
+        "location",
+        "availabilityStatus",
+        "dawSetup",
+        "socialHandle",
+        "websiteUrl",
+        "bannerMode",
+        "bannerAH",
+        "bannerAS",
+        "bannerAL",
+        "bannerBH",
+        "bannerBS",
+        "bannerBL",
+        "discoverable",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request or accepted friendship between two artists.",
+      "type": "object",
+      "properties": {
+        "fromUserId": { "type": "string" },
+        "toUserId": { "type": "string" },
+        "participantUids": { "type": "array", "description": "Two participant UIDs." },
+        "fromUsername": { "type": "string" },
+        "fromDisplayName": { "type": "string" },
+        "toUsername": { "type": "string" },
+        "toDisplayName": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromUserId",
+        "toUserId",
+        "participantUids",
+        "fromUsername",
+        "fromDisplayName",
+        "toUsername",
+        "toDisplayName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct message request, direct message thread, or friend group chat (up to 10 participants).",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array", "description": "2 to 10 participant UIDs." },
+        "requesterId": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "requesterUsername": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "recipientUsername": { "type": "string" },
+        "requestStatus": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "lastMessageText": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "unreadByUid": { "type": "string" },
+        "isGroup": { "type": "boolean" },
+        "groupName": { "type": "string" },
+        "groupIconData": { "type": "string" },
+        "adminUid": { "type": "string" },
+        "unreadByUids": { "type": "array" },
+        "participantNames": { "type": "object" },
+        "participantUsernames": { "type": "object" },
+        "pinnedMessageId": { "type": "string" },
+        "pinnedMessageText": { "type": "string" },
+        "pinnedMessageSender": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "participantUids",
+        "requesterId",
+        "recipientId",
+        "requesterName",
+        "requesterUsername",
+        "recipientName",
+        "recipientUsername",
+        "requestStatus",
+        "lastMessageText",
+        "lastSenderId",
+        "unreadByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual direct or group message inside a conversation thread.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "text": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderUsername": { "type": "string" },
+        "mentionedUsernames": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "participantUids", "text", "createdAt"]
+    },
+    "MentionAlert": {
+      "title": "MentionAlert",
+      "description": "Recipient-scoped alert triggered by an @username mention, collab invite, or friend event.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderUsername": { "type": "string" },
+        "senderDisplayName": { "type": "string" },
+        "sourceType": {
+          "type": "string",
+          "enum": ["dm", "group_chat", "collab_comment", "collab_chat", "collab_invite", "collab_accepted", "friend_request", "friend_accepted"]
+        },
+        "sourceId": { "type": "string" },
+        "secondaryId": { "type": "string" },
+        "tertiaryId": { "type": "string" },
+        "sourceTitle": { "type": "string" },
+        "previewText": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recipientUid", "senderUid", "senderUsername", "senderDisplayName",
+        "sourceType", "sourceId", "secondaryId", "tertiaryId",
+        "sourceTitle", "previewText", "read", "createdAt"
+      ]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "A songwriting project container (Album, EP, or Single) supporting multi-user collaboration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["album", "ep", "single"] },
+        "name": { "type": "string" },
+        "genre": { "type": "string" },
+        "mood": { "type": "string" },
+        "targetDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["Idea", "Writing", "Recording", "Mixing", "Finished"] },
+        "coverFileName": { "type": "string" },
+        "coverData": { "type": "string", "description": "Compact Base64 thumbnail/GIF cover data synced across devices and collaborators." },
+        "orderIndex": { "type": "integer" },
+        "collaboratorUids": { "type": "array", "description": "Accepted non-owner collaborator UIDs." },
+        "collabRoles": { "type": "object", "description": "Map of collaborator UID to role (viewer, commenter, writer, admin)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "type", "name", "genre", "mood", "targetDate",
+        "notes", "status", "coverFileName", "orderIndex", "createdAt", "updatedAt"
+      ]
+    },
+    "Track": {
+      "title": "Track",
+      "description": "An individual song or track inside a project folder with lyrics, tempo, studio notes, and collaboration roles.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "folderId": { "type": "string" },
+        "name": { "type": "string" },
+        "genre": { "type": "string" },
+        "bpm": { "type": "integer" },
+        "mood": { "type": "string" },
+        "status": { "type": "string", "enum": ["Idea", "Writing", "Recording", "Mixing", "Finished"] },
+        "lyrics": { "type": "string" },
+        "notes": { "type": "string" },
+        "coverFileName": { "type": "string" },
+        "coverData": { "type": "string", "description": "Compact Base64 thumbnail/GIF cover data synced across devices and collaborators." },
+        "orderIndex": { "type": "integer" },
+        "collaboratorUids": { "type": "array", "description": "Accepted non-owner collaborator UIDs." },
+        "collabRoles": { "type": "object", "description": "Map of collaborator UID to role (viewer, commenter, writer, admin)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "folderId", "name", "genre", "bpm", "mood",
+        "status", "lyrics", "notes", "coverFileName", "orderIndex", "createdAt", "updatedAt"
+      ]
+    },
+    "VoiceMemo": {
+      "title": "VoiceMemo",
+      "description": "Metadata for an audio voice memo recorded in the track studio.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "name": { "type": "string" },
+        "structureLabel": { "type": "string" },
+        "durationMs": { "type": "integer" },
+        "audioFileName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "trackId", "name", "durationMs", "audioFileName", "createdAt", "updatedAt"]
+    },
+    "CollabProject": {
+      "title": "CollabProject",
+      "description": "Collaboration room for a shared folder or track, tracking team members, roles, bans, and username blacklists.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "scopeType": { "type": "string", "enum": ["folder", "track"] },
+        "folderId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "trackIds": { "type": "array" },
+        "title": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerUsername": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "roleMap": { "type": "object" },
+        "bannedUids": { "type": "array" },
+        "blacklistedUsernames": { "type": "array" },
+        "pinnedMessageId": { "type": "string" },
+        "pinnedMessageText": { "type": "string" },
+        "pinnedMessageSender": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "scopeType", "folderId", "trackId", "trackIds", "title", "ownerName",
+        "ownerUsername", "memberUids", "roleMap", "bannedUids", "blacklistedUsernames",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "CollabInvite": {
+      "title": "CollabInvite",
+      "description": "Invitation to collaborate on a folder or track with a specific role (commenter, writer, or admin).",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string" },
+        "scopeType": { "type": "string", "enum": ["folder", "track"] },
+        "folderId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "projectTitle": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerUsername": { "type": "string" },
+        "fromUserId": { "type": "string" },
+        "fromUsername": { "type": "string" },
+        "fromDisplayName": { "type": "string" },
+        "toUserId": { "type": "string" },
+        "toUsername": { "type": "string" },
+        "toDisplayName": { "type": "string" },
+        "viewerUids": { "type": "array" },
+        "role": { "type": "string", "enum": ["viewer", "commenter", "writer", "admin"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "collabId", "scopeType", "folderId", "trackId", "projectTitle", "ownerId",
+        "ownerName", "ownerUsername", "fromUserId", "fromUsername", "fromDisplayName",
+        "toUserId", "toUsername", "toDisplayName", "viewerUids", "role", "status",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "CollabComment": {
+      "title": "CollabComment",
+      "description": "Targeted feedback comment on a folder, track, structure block, or highlighted lyrics lines.",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["folder", "track", "structure", "lines"] },
+        "folderId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "structureLabel": { "type": "string" },
+        "structureIndex": { "type": "integer" },
+        "lineStart": { "type": "integer" },
+        "lineEnd": { "type": "integer" },
+        "quotedText": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorDisplayName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["host", "admin", "writer", "commenter"] },
+        "text": { "type": "string" },
+        "resolved": { "type": "boolean" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "collabId", "targetType", "folderId", "trackId", "structureLabel", "structureIndex",
+        "lineStart", "lineEnd", "quotedText", "authorId", "authorUsername", "authorDisplayName",
+        "authorRole", "text", "resolved", "memberUids", "createdAt", "updatedAt"
+      ]
+    },
+    "CollabChatMessage": {
+      "title": "CollabChatMessage",
+      "description": "Team chat message inside an active collaborated project or track.",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderUsername": { "type": "string" },
+        "senderDisplayName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["host", "admin", "writer", "commenter"] },
+        "text": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "collabId", "senderId", "senderUsername", "senderDisplayName",
+        "senderRole", "text", "memberUids", "createdAt"
+      ]
+    },
+    "PublicSpotlightTrack": {
+      "title": "PublicSpotlightTrack",
+      "description": "Read-only public spotlight track snapshot mirrored under a user's public profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "folderId": { "type": "string" },
+        "folderName": { "type": "string" },
+        "name": { "type": "string" },
+        "genre": { "type": "string" },
+        "bpm": { "type": "integer" },
+        "mood": { "type": "string" },
+        "status": { "type": "string" },
+        "lyrics": { "type": "string" },
+        "coverData": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "trackId", "folderId", "folderName", "name",
+        "genre", "bpm", "mood", "status", "lyrics", "updatedAt"
+      ]
+    },
+    "PublicSpotlightFolder": {
+      "title": "PublicSpotlightFolder",
+      "description": "Read-only public spotlight folder snapshot and tracklist mirrored under a user's public profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "folderId": { "type": "string" },
+        "type": { "type": "string", "enum": ["album", "ep", "single"] },
+        "name": { "type": "string" },
+        "genre": { "type": "string" },
+        "mood": { "type": "string" },
+        "status": { "type": "string" },
+        "notes": { "type": "string" },
+        "coverData": { "type": "string" },
+        "tracks": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "folderId", "type", "name", "genre",
+        "mood", "status", "notes", "tracks", "updatedAt"
+      ]
+    },
+    "CollabPresence": {
+      "title": "CollabPresence",
+      "description": "Real-time presence heartbeat showing whether a collaborator has a folder or track open.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarData": { "type": "string" },
+        "scopeType": { "type": "string", "enum": ["folder", "track"] },
+        "trackId": { "type": "string" },
+        "trackTitle": { "type": "string" },
+        "lastSeenMs": { "type": "integer" }
+      },
+      "required": ["userId", "displayName", "username", "scopeType", "trackId", "trackTitle", "lastSeenMs"]
+    },
+    "LyricVaultItem": {
+      "title": "LyricVaultItem",
+      "description": "Categorized lyric idea line saved in the user's Lyric Vault.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "sectionLabel": { "type": "string" },
+        "text": { "type": "string" },
+        "tags": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "trackId", "sectionLabel", "text", "tags", "createdAt", "updatedAt"]
+    },
+    "Setlist": {
+      "title": "Setlist",
+      "description": "Live concert or open-mic setlist built from finished tracks across folders.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "venueOrDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "sortMode": { "type": "string" },
+        "tracks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "venueOrDate", "notes", "sortMode", "tracks", "createdAt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Username-to-auth-email lookup record enabling username and password sign-in.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "authEmail": { "type": "string" },
+        "terminated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "authEmail", "createdAt", "updatedAt"]
+    },
+    "VersionHistoryEntry": {
+      "title": "VersionHistoryEntry",
+      "description": "Auto-saved or manually named Version History snapshot of a project folder or track, restricted to Host and Admin collaborators.",
+      "type": "object",
+      "properties": {
+        "scopeType": { "type": "string", "enum": ["folder", "track"] },
+        "ownerId": { "type": "string" },
+        "folderId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "label": { "type": "string" },
+        "saveKind": { "type": "string", "enum": ["auto", "manual"] },
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorDisplayName": { "type": "string" },
+        "folderType": { "type": "string", "enum": ["", "album", "ep", "single"] },
+        "folderName": { "type": "string" },
+        "folderGenre": { "type": "string" },
+        "folderMood": { "type": "string" },
+        "folderTargetDate": { "type": "string" },
+        "folderNotes": { "type": "string" },
+        "folderStatus": { "type": "string" },
+        "folderCoverFileName": { "type": "string" },
+        "folderCoverData": { "type": "string" },
+        "trackName": { "type": "string" },
+        "trackGenre": { "type": "string" },
+        "trackBpm": { "type": "integer" },
+        "trackMood": { "type": "string" },
+        "trackStatus": { "type": "string" },
+        "trackLyrics": { "type": "string" },
+        "trackNotes": { "type": "string" },
+        "trackCoverFileName": { "type": "string" },
+        "trackCoverData": { "type": "string" },
+        "tracks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "scopeType", "ownerId", "folderId", "trackId", "label", "saveKind",
+        "authorId", "authorUsername", "authorDisplayName", "tracks", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Private user settings, account auth identifier, studio theme, background FX, accent, and sort preferences."
+    },
+    "/users/{userId}/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "User's songwriting projects (Albums, EPs, Singles)."
+    },
+    "/users/{userId}/folders/{folderId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/VersionHistoryEntry" },
+      "description": "Project folder Version History snapshots accessible only to Host and Admins."
+    },
+    "/users/{userId}/tracks/{trackId}": {
+      "schema": { "$ref": "#/entities/Track" },
+      "description": "User's songwriting tracks across all projects."
+    },
+    "/users/{userId}/tracks/{trackId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/VersionHistoryEntry" },
+      "description": "Track Version History snapshots accessible only to Host and Admins."
+    },
+    "/users/{userId}/memos/{memoId}": {
+      "schema": { "$ref": "#/entities/VoiceMemo" },
+      "description": "Voice memo metadata linked to user's tracks."
+    },
+    "/users/{userId}/vaultItems/{itemId}": {
+      "schema": { "$ref": "#/entities/LyricVaultItem" },
+      "description": "Categorized lyric line ideas stored in the user's Lyric Idea Vault."
+    },
+    "/users/{userId}/setlists/{setlistId}": {
+      "schema": { "$ref": "#/entities/Setlist" },
+      "description": "Live concert and open-mic setlists composed of finished tracks."
+    },
+    "/publicProfiles/{profileUserId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "PII-free searchable artist profiles for username discovery."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend requests and friendships between artists."
+    },
+    "/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Message requests, direct message threads, and friend group chats (up to 10 participants)."
+    },
+    "/conversations/{convId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Individual messages inside a conversation or group chat thread."
+    },
+    "/mentionAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/MentionAlert" },
+      "description": "Recipient-scoped @username mention and collab bounty alerts."
+    },
+    "/collabProjects/{collabId}": {
+      "schema": { "$ref": "#/entities/CollabProject" },
+      "description": "Collaboration rooms for shared folders and tracks."
+    },
+    "/collabInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/CollabInvite" },
+      "description": "Role-based collaboration invitations sent to friends."
+    },
+    "/collabProjects/{collabId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CollabComment" },
+      "description": "Targeted comments on folders, tracks, structures, and highlighted lines."
+    },
+    "/collabProjects/{collabId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/CollabChatMessage" },
+      "description": "Team chat messages for active collaborations."
+    },
+    "/collabProjects/{collabId}/presence/{memberUid}": {
+      "schema": { "$ref": "#/entities/CollabPresence" },
+      "description": "Live studio presence heartbeat per collaborator."
+    },
+    "/publicProfiles/{profileUserId}/spotlights/{slotId}": {
+      "schema": { "$ref": "#/entities/PublicSpotlightTrack" },
+      "description": "Pinned spotlight song and folder read-only snapshots for public profile visitors."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Non-listable username lookup claims for username/password login."
+    }
+  }
+}

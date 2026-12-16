@@ -1,0 +1,6 @@
+{
+  "name": "Absolute Zero",
+  "description": "Songwriting and music project studio for organizing albums, EPs, and singles with lyrics, syllable counter, metronome, voice memos, and custom themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

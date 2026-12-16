@@ -1,0 +1,1990 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function canPreserveOrBackfillCreatedAt(ex, inc) {
+      return ('createdAt' in ex && ex.createdAt != null)
+        ? (inc.createdAt == ex.createdAt && !('createdAt' in inc.diff(ex).affectedKeys()))
+        : (inc.createdAt is timestamp && inc.createdAt <= request.time);
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function usernameDocPath(uname) {
+      return /databases/$(database)/documents/usernames/$(uname);
+    }
+
+    function isOrphanedUsernameReclaimable(claimData) {
+      return isSignedIn() &&
+             claimData.userId is string &&
+             (!('terminated' in claimData) || claimData.terminated != true) &&
+             (
+               !exists(userDocPath(claimData.userId)) ||
+               ('email' in request.auth.token &&
+                request.auth.token.email is string &&
+                claimData.authEmail is string &&
+                request.auth.token.email.lower() == claimData.authEmail.lower())
+             );
+    }
+
+    function isOrphanedProfileReclaimable(profileUserId, profileData) {
+      return isSignedIn() &&
+             (
+               !exists(userDocPath(profileUserId)) ||
+               ('username' in profileData &&
+                profileData.username is string &&
+                profileData.username.matches('^[a-z0-9_]{3,20}$') &&
+                exists(usernameDocPath(profileData.username)) &&
+                get(usernameDocPath(profileData.username)).data.userId == profileUserId &&
+                isOrphanedUsernameReclaimable(get(usernameDocPath(profileData.username)).data))
+             );
+    }
+
+    function isValidStatus(s) {
+      return s is string && s in ['Idea', 'Writing', 'Recording', 'Mixing', 'Finished'];
+    }
+
+    function isValidParticipantPair(uids) {
+      return uids is list &&
+             uids.size() == 2 &&
+             uids[0] is string &&
+             uids[1] is string &&
+             uids[0].size() >= 1 && uids[0].size() <= 128 &&
+             uids[1].size() >= 1 && uids[1].size() <= 128 &&
+             uids[0] != uids[1];
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidHslInt(h, s, l) {
+      return h is int && s is int && l is int;
+    }
+
+    function isValidProfileThemeFields(data) {
+      let ptMode = data.get('profileThemeMode', '');
+      let ptDeg = data.get('profileThemeAngleDeg', 0);
+      let cStatus = data.get('customStatusText', '');
+      let cExp = data.get('customStatusExpiresAtMs', 0);
+      return ptMode in ['', 'solid', 'grad'] &&
+             isValidHslInt(data.get('profileThemeAH', 0), data.get('profileThemeAS', 0), data.get('profileThemeAL', 50)) &&
+             isValidHslInt(data.get('profileThemeBH', 0), data.get('profileThemeBS', 0), data.get('profileThemeBL', 50)) &&
+             ptDeg is int && ptDeg >= 0 && ptDeg <= 360 &&
+             cStatus is string && cStatus.size() <= 120 &&
+             cExp is int && cExp >= 0;
+    }
+
+    function isValidUserSettingsCore(data) {
+      let avData = data.get('avatarData', '');
+      let bnData = data.get('bannerData', '');
+      let pinF = data.get('pinnedFolderId', '');
+      return data.userId == request.auth.uid &&
+             data.email is string && data.email.size() <= 120 &&
+             (data.email == '' || data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')) &&
+             data.username is string &&
+             (data.username == '' || data.username.matches('^[a-z0-9_]{3,20}$')) &&
+             data.displayName is string && data.displayName.size() <= 40 &&
+             data.profileSetupDone is bool &&
+             data.bio is string && data.bio.size() <= 300 &&
+             data.roles is string && data.roles.size() <= 200 &&
+             data.location is string && data.location.size() <= 80 &&
+             data.avatarFileName is string && data.avatarFileName.size() <= 200 &&
+             avData is string && avData.size() <= 240000 &&
+             data.bannerMode in ['solid', 'grad', 'media'] &&
+             data.bannerFileName is string && data.bannerFileName.size() <= 200 &&
+             bnData is string && bnData.size() <= 240000 &&
+             isValidHslInt(data.bannerAH, data.bannerAS, data.bannerAL) &&
+             isValidHslInt(data.bannerBH, data.bannerBS, data.bannerBL) &&
+             data.availabilityStatus in ['open', 'studio', 'writing', 'mixing', 'busy', 'offline'] &&
+             data.dawSetup is string && data.dawSetup.size() <= 100 &&
+             data.socialHandle is string && data.socialHandle.size() <= 80 &&
+             data.websiteUrl is string && data.websiteUrl.size() <= 160 &&
+             data.get('showEmailOnProfile', false) is bool &&
+             data.pinnedTrackId is string && (data.pinnedTrackId == '' || isValidId(data.pinnedTrackId)) &&
+             pinF is string && (pinF == '' || isValidId(pinF));
+    }
+
+    function isValidUserSettings(data) {
+      let aDeg = data.get('accentAngleDeg', 0);
+      let fSpd = data.get('fxSpeed', 1.0);
+      return isValidUserSettingsCore(data) &&
+             data.theme in ['auto', 'light', 'dark'] &&
+             data.fxEnabled is bool &&
+             (fSpd is float || fSpd is int) && fSpd >= 0.25 && fSpd <= 3.0 &&
+             data.accentMode in ['solid', 'grad'] &&
+             isValidHslInt(data.accentAH, data.accentAS, data.accentAL) &&
+             isValidHslInt(data.accentBH, data.accentBS, data.accentBL) &&
+             aDeg is int && aDeg >= 0 && aDeg <= 360 &&
+             data.get('hideStudioMiniCover', false) is bool &&
+             data.hubSort in ['modified', 'created', 'alpha', 'status', 'custom'] &&
+             data.folderSort in ['modified', 'created', 'alpha', 'status', 'custom'] &&
+             data.get('role', '') in ['', 'moderator', 'owner'] &&
+             isValidProfileThemeFields(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPublicProfile(data) {
+      let showEmail = data.get('showEmailOnProfile', false);
+      let pubEmail = data.get('publicEmail', '');
+      let avData = data.get('avatarData', '');
+      let bnData = data.get('bannerData', '');
+      let pinT = data.get('pinnedTrackId', '');
+      let pinF = data.get('pinnedFolderId', '');
+      return data.userId == request.auth.uid &&
+             data.username is string && data.username.matches('^[a-z0-9_]{3,20}$') &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.bio is string && data.bio.size() <= 300 &&
+             data.roles is string && data.roles.size() <= 200 &&
+             data.location is string && data.location.size() <= 80 &&
+             avData is string && avData.size() <= 240000 &&
+             data.availabilityStatus in ['open', 'studio', 'writing', 'mixing', 'busy', 'offline'] &&
+             data.dawSetup is string && data.dawSetup.size() <= 100 &&
+             data.socialHandle is string && data.socialHandle.size() <= 80 &&
+             data.websiteUrl is string && data.websiteUrl.size() <= 160 &&
+             showEmail is bool &&
+             pubEmail is string && pubEmail.size() <= 120 &&
+             (pubEmail == '' || (showEmail == true && pubEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'))) &&
+             data.bannerMode in ['solid', 'grad', 'media'] &&
+             bnData is string && bnData.size() <= 240000 &&
+             isValidHslInt(data.bannerAH, data.bannerAS, data.bannerAL) &&
+             isValidHslInt(data.bannerBH, data.bannerBS, data.bannerBL) &&
+             pinT is string && (pinT == '' || isValidId(pinT)) &&
+             data.get('pinnedTrackTitle', '') is string && data.get('pinnedTrackTitle', '').size() <= 80 &&
+             pinF is string && (pinF == '' || isValidId(pinF)) &&
+             data.get('pinnedFolderName', '') is string && data.get('pinnedFolderName', '').size() <= 80 &&
+             isValidProfileThemeFields(data) &&
+             data.discoverable == true &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSpotlightTrack(ownerUid, data) {
+      return data.userId is string && data.userId == ownerUid &&
+             isValidId(data.trackId) &&
+             data.folderId is string && (data.folderId.size() == 0 || isValidId(data.folderId)) &&
+             data.folderName is string && data.folderName.size() <= 80 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.genre is string && data.genre.size() <= 200 &&
+             data.bpm is int && (data.bpm == 0 || (data.bpm >= 20 && data.bpm <= 300)) &&
+             data.mood is string && data.mood.size() <= 120 &&
+             isValidStatus(data.status) &&
+             data.lyrics is string && data.lyrics.size() <= 30000 &&
+             (!('coverData' in data) || (data.coverData is string && data.coverData.size() <= 240000)) &&
+             (!('audioPreviewData' in data) || (data.audioPreviewData is string && data.audioPreviewData.size() <= 700000)) &&
+             (!('audioPreviewFileName' in data) || (data.audioPreviewFileName is string && data.audioPreviewFileName.size() <= 200)) &&
+             (!('audioPreviewDurationMs' in data) || (data.audioPreviewDurationMs is int && data.audioPreviewDurationMs >= 0 && data.audioPreviewDurationMs <= 180000)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSpotlightFolder(ownerUid, data) {
+      return data.userId is string && data.userId == ownerUid &&
+             isValidId(data.folderId) &&
+             data.type is string && data.type in ['album', 'ep', 'single'] &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.genre is string && data.genre.size() <= 200 &&
+             data.mood is string && data.mood.size() <= 120 &&
+             isValidStatus(data.status) &&
+             data.notes is string && data.notes.size() <= 2000 &&
+             (!('coverData' in data) || (data.coverData is string && data.coverData.size() <= 240000)) &&
+             data.tracks is list && data.tracks.size() <= 50 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasValidImageAttachment(data) {
+      return 'imageData' in data && data.imageData is string && data.imageData.size() > 0 && data.imageData.size() <= 250000;
+    }
+
+    function isValidOptionalImageAttachment(data) {
+      return !('imageData' in data) || (data.imageData is string && data.imageData.size() <= 250000);
+    }
+
+    function isValidFriendRequest(data) {
+      return isValidId(data.fromUserId) &&
+             isValidId(data.toUserId) &&
+             data.fromUserId != data.toUserId &&
+             isValidParticipantPair(data.participantUids) &&
+             data.fromUserId in data.participantUids &&
+             data.toUserId in data.participantUids &&
+             data.fromUsername is string && data.fromUsername.size() <= 20 &&
+             data.fromDisplayName is string && data.fromDisplayName.size() >= 1 && data.fromDisplayName.size() <= 40 &&
+             data.toUsername is string && data.toUsername.size() <= 20 &&
+             data.toDisplayName is string && data.toDisplayName.size() >= 1 && data.toDisplayName.size() <= 40 &&
+             data.status is string && data.status in ['pending', 'accepted', 'declined'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidConversation(data) {
+      let isGrp = data.get('isGroup', false);
+      let unreadList = data.get('unreadByUids', []);
+      let pNames = data.get('participantNames', {});
+      let pUsernames = data.get('participantUsernames', {});
+      return isGrp is bool &&
+             unreadList is list && unreadList.size() <= 10 &&
+             pNames is map && pNames.size() <= 10 &&
+             pUsernames is map && pUsernames.size() <= 10 &&
+             (!('groupIconData' in data) || (data.groupIconData is string && data.groupIconData.size() <= 240000)) &&
+             (!('pinnedMessageId' in data) || (data.pinnedMessageId is string && data.pinnedMessageId.size() <= 128)) &&
+             (!('pinnedMessageText' in data) || (data.pinnedMessageText is string && data.pinnedMessageText.size() <= 1000)) &&
+             (!('pinnedMessageSender' in data) || (data.pinnedMessageSender is string && data.pinnedMessageSender.size() <= 40)) &&
+             data.lastMessageText is string && data.lastMessageText.size() >= 1 && data.lastMessageText.size() <= 500 &&
+             isValidId(data.lastSenderId) &&
+             data.unreadByUid is string && (data.unreadByUid == '' || data.unreadByUid in data.participantUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time && (
+               (!isGrp &&
+                isValidParticipantPair(data.participantUids) &&
+                isValidId(data.requesterId) &&
+                isValidId(data.recipientId) &&
+                data.requesterId != data.recipientId &&
+                data.requesterId in data.participantUids &&
+                data.recipientId in data.participantUids &&
+                data.lastSenderId in data.participantUids &&
+                data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 40 &&
+                data.requesterUsername is string && data.requesterUsername.size() <= 20 &&
+                data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 40 &&
+                data.recipientUsername is string && data.recipientUsername.size() <= 20 &&
+                data.requestStatus is string && data.requestStatus in ['pending', 'accepted', 'declined']) ||
+               (isGrp &&
+                data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 10 &&
+                isValidId(data.adminUid) && data.adminUid in data.participantUids &&
+                data.get('groupName', '') is string && data.get('groupName', '').size() <= 60 &&
+                isValidId(data.requesterId) &&
+                data.recipientId is string && (data.recipientId == '' || isValidId(data.recipientId)) &&
+                data.requesterName is string && data.requesterName.size() <= 40 &&
+                data.requesterUsername is string && data.requesterUsername.size() <= 20 &&
+                data.recipientName is string && data.recipientName.size() <= 40 &&
+                data.recipientUsername is string && data.recipientUsername.size() <= 20 &&
+                data.requestStatus == 'accepted')
+             );
+    }
+
+    function isValidMessage(data) {
+      return isValidId(data.conversationId) &&
+             isValidId(data.senderId) &&
+             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 10 &&
+             data.senderId in data.participantUids &&
+             isValidOptionalImageAttachment(data) &&
+             data.text is string && data.text.size() <= 1000 && (data.text.size() >= 1 || hasValidImageAttachment(data)) &&
+             (!('senderName' in data) || (data.senderName is string && data.senderName.size() <= 40)) &&
+             (!('senderUsername' in data) || (data.senderUsername is string && data.senderUsername.size() <= 20)) &&
+             (!('mentionedUsernames' in data) || (data.mentionedUsernames is list && data.mentionedUsernames.size() <= 10)) &&
+             (!('edited' in data) || data.edited is bool) &&
+             (!('editedAtMs' in data) || (data.editedAtMs is int && data.editedAtMs >= 0)) &&
+             (!('pinned' in data) || data.pinned is bool) &&
+             (!('pinnedByUid' in data) || (data.pinnedByUid is string && data.pinnedByUid.size() <= 128)) &&
+             (!('pinnedByName' in data) || (data.pinnedByName is string && data.pinnedByName.size() <= 40)) &&
+             (!('pinnedAtMs' in data) || (data.pinnedAtMs is int && data.pinnedAtMs >= 0)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMentionAlert(data) {
+      return isValidId(data.recipientUid) &&
+             isValidId(data.senderUid) &&
+             data.recipientUid != data.senderUid &&
+             data.senderUsername is string && data.senderUsername.size() <= 20 &&
+             data.senderDisplayName is string && data.senderDisplayName.size() >= 1 && data.senderDisplayName.size() <= 40 &&
+             data.sourceType is string && data.sourceType in [
+               'dm', 'group_chat',
+               'collab_comment', 'collab_chat', 'collab_invite', 'collab_accepted',
+               'friend_request', 'friend_accepted'
+             ] &&
+             data.sourceId is string && isValidId(data.sourceId) &&
+             data.secondaryId is string && (data.secondaryId == '' || isValidId(data.secondaryId)) &&
+             data.tertiaryId is string && (data.tertiaryId == '' || isValidId(data.tertiaryId)) &&
+             data.sourceTitle is string && data.sourceTitle.size() <= 120 &&
+             data.previewText is string && data.previewText.size() >= 1 && data.previewText.size() <= 300 &&
+             data.read is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function canCreateMessageInConv(convId, msg) {
+      let conv = getAfter(/databases/$(database)/documents/conversations/$(convId)).data;
+      return request.auth.uid in conv.participantUids &&
+             msg.participantUids == conv.participantUids &&
+             (conv.requestStatus == 'accepted' ||
+              (conv.requestStatus == 'pending' && conv.requesterId == request.auth.uid));
+    }
+
+    function isValidCollabRole(r) {
+      return r is string && r in ['viewer', 'commenter', 'writer', 'admin'];
+    }
+
+    function isValidMemberRole(r) {
+      return r is string && r in ['host', 'admin', 'writer', 'commenter', 'viewer'];
+    }
+
+    function hasValidCollabFields(data) {
+      return (!('collaboratorUids' in data) || (data.collaboratorUids is list && data.collaboratorUids.size() <= 30)) &&
+             (!('collabRoles' in data) || (data.collabRoles is map && data.collabRoles.size() <= 30));
+    }
+
+    function isDocCollaborator(data) {
+      return 'collaboratorUids' in data &&
+             data.collaboratorUids is list &&
+             request.auth.uid in data.collaboratorUids;
+    }
+
+    function docCollabRole(data) {
+      return ('collabRoles' in data &&
+              data.collabRoles is map &&
+              request.auth.uid in data.collabRoles)
+        ? data.collabRoles[request.auth.uid]
+        : '';
+    }
+
+    function inviteDoc(collabId, uid) {
+      return /databases/$(database)/documents/collabInvites/$(collabId + '_' + uid);
+    }
+
+    function collabDoc(collabId) {
+      return /databases/$(database)/documents/collabProjects/$(collabId);
+    }
+
+    function matchesPendingCollabInvite(collabId, assignedRole) {
+      let invPath = /databases/$(database)/documents/collabInvites/$(collabId + '_' + request.auth.uid);
+      let projPath = /databases/$(database)/documents/collabProjects/$(collabId);
+      return exists(invPath) &&
+             exists(projPath) &&
+             get(invPath).data.status == 'pending' &&
+             get(invPath).data.toUserId == request.auth.uid &&
+             getAfter(invPath).data.status == 'accepted' &&
+             get(invPath).data.role == assignedRole &&
+             !(request.auth.uid in get(projPath).data.bannedUids) &&
+             !(get(invPath).data.toUsername in get(projPath).data.blacklistedUsernames);
+    }
+
+    function isSelfLeavingResource(existingObj, incomingObj) {
+      return isDocCollaborator(existingObj) &&
+             !(request.auth.uid in incomingObj.collaboratorUids) &&
+             existingObj.collaboratorUids.hasAll(incomingObj.collaboratorUids) &&
+             incomingObj.collaboratorUids.size() == existingObj.collaboratorUids.size() - 1 &&
+             !(request.auth.uid in incomingObj.collabRoles) &&
+             incomingObj.collabRoles.diff(existingObj.collabRoles).affectedKeys().hasOnly([request.auth.uid]);
+    }
+
+    function isFolderCollabAdminOrOwner(userId, folderId) {
+      let fPath = /databases/$(database)/documents/users/$(userId)/folders/$(folderId);
+      return isOwner(userId) ||
+             (exists(fPath) &&
+              isDocCollaborator(get(fPath).data) &&
+              docCollabRole(get(fPath).data) == 'admin');
+    }
+
+    function isFolderCollabMember(userId, folderId) {
+      let fPath = /databases/$(database)/documents/users/$(userId)/folders/$(folderId);
+      return exists(fPath) && isDocCollaborator(get(fPath).data);
+    }
+
+    function isCollabHostOrAdmin(proj) {
+      return request.auth.uid == proj.ownerId ||
+             (request.auth.uid in proj.memberUids &&
+              request.auth.uid in proj.roleMap &&
+              proj.roleMap[request.auth.uid] == 'admin');
+    }
+
+    function isValidFolder(ownerUid, data) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.type is string && data.type in ['album', 'ep', 'single'] &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.genre is string && data.genre.size() <= 200 &&
+             data.mood is string && data.mood.size() <= 120 &&
+             data.targetDate is string && data.targetDate.size() <= 40 &&
+             data.notes is string && data.notes.size() <= 2000 &&
+             isValidStatus(data.status) &&
+             data.coverFileName is string && data.coverFileName.size() <= 200 &&
+             (!('coverData' in data) || (data.coverData is string && data.coverData.size() <= 240000)) &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 100000 &&
+             hasValidCollabFields(data) &&
+             (!('writerSplits' in data) || (data.writerSplits is list && data.writerSplits.size() <= 20)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTrack(ownerUid, data) {
+      let altL = data.get('altLyrics', '');
+      let covD = data.get('coverData', '');
+      let splits = data.get('writerSplits', []);
+      let attrs = data.get('sectionAttributions', {});
+      let refs = data.get('references', []);
+      return data.userId == ownerUid &&
+             isValidId(data.folderId) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.genre is string && data.genre.size() <= 200 &&
+             data.bpm is int && (data.bpm == 0 || (data.bpm >= 20 && data.bpm <= 300)) &&
+             data.mood is string && data.mood.size() <= 120 &&
+             data.status in ['Idea', 'Writing', 'Recording', 'Mixing', 'Finished'] &&
+             data.lyrics is string && data.lyrics.size() <= 30000 &&
+             altL is string && altL.size() <= 30000 &&
+             data.notes is string && data.notes.size() <= 5000 &&
+             data.coverFileName is string && data.coverFileName.size() <= 200 &&
+             covD is string && covD.size() <= 240000 &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 100000 &&
+             hasValidCollabFields(data) &&
+             splits is list && splits.size() <= 20 &&
+             attrs is map && attrs.size() <= 40 &&
+             refs is list && refs.size() <= 60 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMemo(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidId(data.trackId) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             (!('structureLabel' in data) || (data.structureLabel is string && data.structureLabel.size() <= 40)) &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
+             data.audioFileName is string && data.audioFileName.size() >= 1 && data.audioFileName.size() <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function trackDocPath(ownerUid, tid) {
+      return /databases/$(database)/documents/users/$(ownerUid)/tracks/$(tid);
+    }
+
+    function folderDocPath(ownerUid, fid) {
+      return /databases/$(database)/documents/users/$(ownerUid)/folders/$(fid);
+    }
+
+    function trackRoleOrFolderRole(ownerUid, tid, allowedRoles) {
+      let tPath = trackDocPath(ownerUid, tid);
+      return exists(tPath) && (
+        (isDocCollaborator(get(tPath).data) && docCollabRole(get(tPath).data) in allowedRoles) ||
+        ('folderId' in get(tPath).data &&
+         exists(folderDocPath(ownerUid, get(tPath).data.folderId)) &&
+         isDocCollaborator(get(folderDocPath(ownerUid, get(tPath).data.folderId)).data) &&
+         docCollabRole(get(folderDocPath(ownerUid, get(tPath).data.folderId)).data) in allowedRoles)
+      );
+    }
+
+    function canReadTrackMemos(ownerUid, tid) {
+      return isOwner(ownerUid) ||
+             trackRoleOrFolderRole(ownerUid, tid, ['viewer', 'commenter', 'writer', 'admin']);
+    }
+
+    function canRecordTrackMemos(ownerUid, tid) {
+      return isOwner(ownerUid) ||
+             trackRoleOrFolderRole(ownerUid, tid, ['writer', 'admin']);
+    }
+
+    function canAdminTrackMemos(ownerUid, tid) {
+      return isOwner(ownerUid) ||
+             trackRoleOrFolderRole(ownerUid, tid, ['admin']);
+    }
+
+    function isValidVersionHistoryEntry(ownerUid, expectedScope, expectedFolderId, expectedTrackId, data) {
+      return data.scopeType is string && data.scopeType == expectedScope &&
+             data.ownerId is string && data.ownerId == ownerUid &&
+             isValidId(data.folderId) && data.folderId == expectedFolderId &&
+             data.trackId is string && data.trackId == expectedTrackId &&
+             data.label is string && data.label.size() <= 80 &&
+             data.saveKind is string && data.saveKind in ['auto', 'manual'] &&
+             isValidId(data.authorId) && data.authorId == request.auth.uid &&
+             data.authorUsername is string && data.authorUsername.size() <= 20 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 40 &&
+             data.folderType is string && data.folderType in ['', 'album', 'ep', 'single'] &&
+             data.folderName is string && data.folderName.size() <= 80 &&
+             data.folderGenre is string && data.folderGenre.size() <= 200 &&
+             data.folderMood is string && data.folderMood.size() <= 120 &&
+             data.folderTargetDate is string && data.folderTargetDate.size() <= 40 &&
+             data.folderNotes is string && data.folderNotes.size() <= 2000 &&
+             (data.folderStatus == '' || isValidStatus(data.folderStatus)) &&
+             data.folderCoverFileName is string && data.folderCoverFileName.size() <= 200 &&
+             (!('folderCoverData' in data) || (data.folderCoverData is string && data.folderCoverData.size() <= 240000)) &&
+             data.trackName is string && data.trackName.size() <= 80 &&
+             data.trackGenre is string && data.trackGenre.size() <= 200 &&
+             data.trackBpm is int && (data.trackBpm == 0 || (data.trackBpm >= 20 && data.trackBpm <= 300)) &&
+             data.trackMood is string && data.trackMood.size() <= 120 &&
+             (data.trackStatus == '' || isValidStatus(data.trackStatus)) &&
+             data.trackLyrics is string && data.trackLyrics.size() <= 30000 &&
+             data.trackNotes is string && data.trackNotes.size() <= 5000 &&
+             data.trackCoverFileName is string && data.trackCoverFileName.size() <= 200 &&
+             (!('trackCoverData' in data) || (data.trackCoverData is string && data.trackCoverData.size() <= 240000)) &&
+             data.tracks is list && data.tracks.size() <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function canChatInCollab(collabId, declaredRole) {
+      let projPath = /databases/$(database)/documents/collabProjects/$(collabId);
+      let proj = getAfter(projPath).data;
+      let actualRole = (request.auth.uid == proj.ownerId)
+        ? 'host'
+        : ((request.auth.uid in proj.roleMap) ? proj.roleMap[request.auth.uid] : '');
+      return existsAfter(projPath) &&
+             actualRole in ['host', 'admin', 'writer', 'commenter', 'viewer'] &&
+             declaredRole in ['host', 'admin', 'writer', 'commenter', 'viewer'] &&
+             (request.auth.uid == proj.ownerId || request.auth.uid in proj.memberUids) &&
+             !(request.auth.uid in proj.bannedUids);
+    }
+
+    function canPinInCollab(collabId) {
+      let projPath = /databases/$(database)/documents/collabProjects/$(collabId);
+      let proj = get(projPath).data;
+      let actualRole = (request.auth.uid == proj.ownerId)
+        ? 'host'
+        : ((request.auth.uid in proj.roleMap) ? proj.roleMap[request.auth.uid] : '');
+      return exists(projPath) &&
+             actualRole in ['host', 'admin', 'writer'] &&
+             (request.auth.uid == proj.ownerId || request.auth.uid in proj.memberUids) &&
+             !(request.auth.uid in proj.bannedUids);
+    }
+
+    function canPostInCollab(collabId, declaredRole) {
+      let projPath = /databases/$(database)/documents/collabProjects/$(collabId);
+      let proj = getAfter(projPath).data;
+      let actualRole = (request.auth.uid == proj.ownerId)
+        ? 'host'
+        : ((request.auth.uid in proj.roleMap) ? proj.roleMap[request.auth.uid] : '');
+      return existsAfter(projPath) &&
+             actualRole in ['host', 'admin', 'writer', 'commenter'] &&
+             declaredRole != 'viewer' &&
+             (request.auth.uid == proj.ownerId || request.auth.uid in proj.memberUids) &&
+             !(request.auth.uid in proj.bannedUids);
+    }
+
+    function canSuggestInCollab(collabId, declaredRole) {
+      let projPath = /databases/$(database)/documents/collabProjects/$(collabId);
+      let proj = getAfter(projPath).data;
+      let actualRole = (request.auth.uid == proj.ownerId)
+        ? 'host'
+        : ((request.auth.uid in proj.roleMap) ? proj.roleMap[request.auth.uid] : '');
+      return existsAfter(projPath) &&
+             actualRole in ['host', 'admin', 'writer', 'commenter'] &&
+             declaredRole in ['host', 'admin', 'writer', 'commenter'] &&
+             (request.auth.uid == proj.ownerId || request.auth.uid in proj.memberUids) &&
+             !(request.auth.uid in proj.bannedUids);
+    }
+
+    function isValidTrackMemo(ownerUid, tid, data) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.trackId is string && data.trackId == tid &&
+             data.folderId is string && (data.folderId == '' || isValidId(data.folderId)) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.structureLabel is string && data.structureLabel.size() <= 40 &&
+             isValidId(data.authorId) &&
+             data.authorUsername is string && data.authorUsername.size() <= 20 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 40 &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
+             data.audioFileName is string && data.audioFileName.size() >= 1 && data.audioFileName.size() <= 200 &&
+             data.audioData is string && data.audioData.size() >= 1 && data.audioData.size() <= 700000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCollabProject(data) {
+      return isValidId(data.ownerId) &&
+             data.scopeType is string && data.scopeType in ['folder', 'track'] &&
+             isValidId(data.folderId) &&
+             data.trackId is string && (data.trackId == '' || isValidId(data.trackId)) &&
+             data.trackIds is list && data.trackIds.size() <= 100 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 40 &&
+             data.ownerUsername is string && data.ownerUsername.size() <= 20 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.ownerId in data.memberUids &&
+             data.roleMap is map && data.roleMap.size() <= 30 &&
+             !(data.ownerId in data.roleMap) &&
+             data.bannedUids is list && data.bannedUids.size() <= 50 &&
+             !(data.ownerId in data.bannedUids) &&
+             data.blacklistedUsernames is list && data.blacklistedUsernames.size() <= 50 &&
+             (!('pinnedMessageId' in data) || (data.pinnedMessageId is string && data.pinnedMessageId.size() <= 128)) &&
+             (!('pinnedMessageText' in data) || (data.pinnedMessageText is string && data.pinnedMessageText.size() <= 1000)) &&
+             (!('pinnedMessageSender' in data) || (data.pinnedMessageSender is string && data.pinnedMessageSender.size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVaultItem(ownerUid, data) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.trackId is string && (data.trackId == '' || isValidId(data.trackId)) &&
+             data.sectionLabel is string && data.sectionLabel.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             data.tags is string && data.tags.size() <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSetlist(ownerUid, data) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.venueOrDate is string && data.venueOrDate.size() <= 120 &&
+             data.notes is string && data.notes.size() <= 1000 &&
+             data.sortMode is string && data.sortMode in ['modified', 'created', 'alpha', 'status', 'custom'] &&
+             data.tracks is list && data.tracks.size() <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCollabInvite(data) {
+      return isValidId(data.collabId) &&
+             data.scopeType is string && data.scopeType in ['folder', 'track'] &&
+             isValidId(data.folderId) &&
+             data.trackId is string && (data.trackId == '' || isValidId(data.trackId)) &&
+             data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 80 &&
+             isValidId(data.ownerId) &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 40 &&
+             data.ownerUsername is string && data.ownerUsername.size() <= 20 &&
+             isValidId(data.fromUserId) &&
+             data.fromUsername is string && data.fromUsername.size() <= 20 &&
+             data.fromDisplayName is string && data.fromDisplayName.size() >= 1 && data.fromDisplayName.size() <= 40 &&
+             isValidId(data.toUserId) &&
+             data.toUserId != data.ownerId &&
+             data.toUsername is string && data.toUsername.size() <= 20 &&
+             data.toDisplayName is string && data.toDisplayName.size() >= 1 && data.toDisplayName.size() <= 40 &&
+             data.viewerUids is list && data.viewerUids.size() >= 2 && data.viewerUids.size() <= 3 &&
+             data.ownerId in data.viewerUids &&
+             data.fromUserId in data.viewerUids &&
+             data.toUserId in data.viewerUids &&
+             isValidCollabRole(data.role) &&
+             data.status is string && data.status in ['pending', 'accepted', 'declined', 'revoked'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCollabComment(data) {
+      return isValidId(data.collabId) &&
+             data.targetType is string && data.targetType in ['folder', 'track', 'structure', 'lines'] &&
+             isValidId(data.folderId) &&
+             data.trackId is string && (data.trackId == '' || isValidId(data.trackId)) &&
+             data.structureLabel is string && data.structureLabel.size() <= 40 &&
+             data.structureIndex is int && data.structureIndex >= -1 && data.structureIndex <= 500 &&
+             data.lineStart is int && data.lineStart >= 0 && data.lineStart <= 10000 &&
+             data.lineEnd is int && data.lineEnd >= 0 && data.lineEnd <= 10000 &&
+             data.quotedText is string && data.quotedText.size() <= 300 &&
+             isValidId(data.authorId) &&
+             data.authorUsername is string && data.authorUsername.size() <= 20 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 40 &&
+             isValidMemberRole(data.authorRole) &&
+             isValidOptionalImageAttachment(data) &&
+             data.text is string && data.text.size() <= 1000 && (data.text.size() >= 1 || hasValidImageAttachment(data)) &&
+             data.resolved is bool &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCollabChatMessage(data) {
+      return isValidId(data.collabId) &&
+             isValidId(data.senderId) &&
+             data.senderUsername is string && data.senderUsername.size() <= 20 &&
+             data.senderDisplayName is string && data.senderDisplayName.size() >= 1 && data.senderDisplayName.size() <= 40 &&
+             isValidMemberRole(data.senderRole) &&
+             isValidOptionalImageAttachment(data) &&
+             data.text is string && data.text.size() <= 1000 && (data.text.size() >= 1 || hasValidImageAttachment(data)) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             (!('edited' in data) || data.edited is bool) &&
+             (!('editedAtMs' in data) || (data.editedAtMs is int && data.editedAtMs >= 0)) &&
+             (!('pinned' in data) || data.pinned is bool) &&
+             (!('pinnedByUid' in data) || (data.pinnedByUid is string && data.pinnedByUid.size() <= 128)) &&
+             (!('pinnedByName' in data) || (data.pinnedByName is string && data.pinnedByName.size() <= 40)) &&
+             (!('pinnedAtMs' in data) || (data.pinnedAtMs is int && data.pinnedAtMs >= 0)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCollabSuggestion(data) {
+      let sField = data.get('suggestionField', '');
+      return isValidId(data.collabId) &&
+             data.targetType is string && data.targetType in ['folder', 'track', 'structure', 'lines'] &&
+             isValidId(data.folderId) &&
+             data.trackId is string &&
+             (data.targetType == 'folder' ? (data.trackId == '' || isValidId(data.trackId)) : isValidId(data.trackId)) &&
+             sField is string && sField in [
+               '', 'folder_title', 'track_title', 'folder_cover',
+               'folder_notes', 'folder_genre', 'folder_mood', 'folder_type'
+             ] &&
+             (!('currentCoverData' in data) || (data.currentCoverData is string && data.currentCoverData.size() <= 240000)) &&
+             (!('proposedCoverData' in data) || (data.proposedCoverData is string && data.proposedCoverData.size() <= 240000)) &&
+             isValidOptionalImageAttachment(data) &&
+             data.structureLabel is string && data.structureLabel.size() <= 40 &&
+             data.structureIndex is int && data.structureIndex >= -1 && data.structureIndex <= 500 &&
+             data.lineStart is int && data.lineStart >= 0 && data.lineStart <= 10000 &&
+             data.lineEnd is int && data.lineEnd >= 0 && data.lineEnd <= 10000 &&
+             data.quotedText is string && data.quotedText.size() <= 2000 &&
+             data.proposedText is string &&
+             (sField == 'folder_cover'
+               ? data.proposedText.size() <= 5000
+               : (data.proposedText.size() >= 1 && data.proposedText.size() <= 5000)) &&
+             data.note is string && data.note.size() <= 500 &&
+             data.status is string && data.status in ['open', 'accepted', 'dismissed'] &&
+             isValidId(data.authorId) &&
+             data.authorUsername is string && data.authorUsername.size() <= 20 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 40 &&
+             isValidMemberRole(data.authorRole) &&
+             data.reviewedByUid is string && (data.reviewedByUid == '' || isValidId(data.reviewedByUid)) &&
+             data.reviewedByName is string && data.reviewedByName.size() <= 40 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCollabActivity(data) {
+      return isValidId(data.collabId) &&
+             data.trackId is string && (data.trackId == '' || isValidId(data.trackId)) &&
+             isValidId(data.actorId) &&
+             data.actorUsername is string && data.actorUsername.size() <= 20 &&
+             data.actorDisplayName is string && data.actorDisplayName.size() >= 1 && data.actorDisplayName.size() <= 40 &&
+             isValidMemberRole(data.actorRole) &&
+             data.actionType is string && data.actionType.size() >= 1 && data.actionType.size() <= 40 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240 &&
+             data.detail is string && data.detail.size() <= 300 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidArtistFollow(data) {
+      return isValidId(data.followerUid) &&
+             isValidId(data.targetUid) &&
+             data.followerUid != data.targetUid &&
+             data.followerUsername is string && data.followerUsername.size() <= 20 &&
+             data.followerDisplayName is string && data.followerDisplayName.size() >= 1 && data.followerDisplayName.size() <= 40 &&
+             data.targetUsername is string && data.targetUsername.size() <= 20 &&
+             data.targetDisplayName is string && data.targetDisplayName.size() >= 1 && data.targetDisplayName.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // Private per-user settings (contains email PII — owner only)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'username', 'displayName', 'profileSetupDone',
+                         'bio', 'roles', 'location', 'avatarFileName', 'avatarData',
+                         'bannerMode', 'bannerFileName', 'bannerData',
+                         'bannerAH', 'bannerAS', 'bannerAL',
+                         'bannerBH', 'bannerBS', 'bannerBL',
+                         'availabilityStatus', 'dawSetup', 'socialHandle', 'websiteUrl', 'showEmailOnProfile',
+                         'pinnedTrackId', 'pinnedFolderId',
+                         'theme', 'fxEnabled', 'fxSpeed', 'accentMode',
+                         'accentAH', 'accentAS', 'accentAL',
+                         'accentBH', 'accentBS', 'accentBL', 'accentAngleDeg',
+                         'profileThemeMode',
+                         'profileThemeAH', 'profileThemeAS', 'profileThemeAL',
+                         'profileThemeBH', 'profileThemeBS', 'profileThemeBL', 'profileThemeAngleDeg',
+                         'customStatusText', 'customStatusExpiresAtMs', 'hideStudioMiniCover',
+                         'hubSort', 'folderSort', 'role', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().get('role', '') == '' &&
+                       isValidUserSettings(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       canPreserveOrBackfillCreatedAt(existing(), incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'email', 'username', 'displayName', 'profileSetupDone',
+                         'bio', 'roles', 'location', 'avatarFileName', 'avatarData',
+                         'bannerMode', 'bannerFileName', 'bannerData',
+                         'bannerAH', 'bannerAS', 'bannerAL',
+                         'bannerBH', 'bannerBS', 'bannerBL',
+                         'availabilityStatus', 'dawSetup', 'socialHandle', 'websiteUrl', 'showEmailOnProfile',
+                         'pinnedTrackId', 'pinnedFolderId',
+                         'theme', 'fxEnabled', 'fxSpeed', 'accentMode',
+                         'accentAH', 'accentAS', 'accentAL',
+                         'accentBH', 'accentBS', 'accentBL', 'accentAngleDeg',
+                         'profileThemeMode',
+                         'profileThemeAH', 'profileThemeAS', 'profileThemeAL',
+                         'profileThemeBH', 'profileThemeBS', 'profileThemeBL', 'profileThemeAngleDeg',
+                         'customStatusText', 'customStatusExpiresAtMs', 'hideStudioMiniCover',
+                         'hubSort', 'folderSort', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserSettings(incoming());
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Folders (Projects: Album, EP, Single)
+      match /folders/{folderId} {
+        allow get: if isSignedIn() && isValidId(folderId) && (isOwner(userId) || isDocCollaborator(existing()));
+        allow list: if isSignedIn() && (
+          isOwner(userId) ||
+          request.auth.uid in resource.data.collaboratorUids
+        );
+
+        allow create: if isOwner(userId) &&
+                         isValidId(folderId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'type', 'name', 'genre', 'mood', 'targetDate',
+                           'notes', 'status', 'coverFileName', 'orderIndex', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'type', 'name', 'genre', 'mood', 'targetDate',
+                           'notes', 'status', 'coverFileName', 'coverData', 'orderIndex',
+                           'collaboratorUids', 'collabRoles', 'writerSplits', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidFolder(userId, incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(folderId) &&
+                         isValidFolder(userId, incoming()) &&
+                         incoming().userId == existing().userId &&
+                         canPreserveOrBackfillCreatedAt(existing(), incoming()) && (
+                           // Branch 1: Owner or Admin collaborator (full edits, folder type upgrades, & collaborator management)
+                           ((isOwner(userId) || (isDocCollaborator(existing()) && docCollabRole(existing()) == 'admin')) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'type', 'name', 'genre', 'mood', 'targetDate',
+                              'notes', 'status', 'coverFileName', 'coverData', 'orderIndex',
+                              'collaboratorUids', 'collabRoles', 'writerSplits', 'createdAt', 'updatedAt'
+                            ])) ||
+                           // Branch 2: Writer collaborator (notes only)
+                           (isDocCollaborator(existing()) &&
+                            docCollabRole(existing()) == 'writer' &&
+                            incoming().type == existing().type &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt'])) ||
+                           // Branch 3 & 4: Invitee accepting pending folder invite OR Collaborator self-leave
+                           (incoming().type == existing().type &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['collaboratorUids', 'collabRoles', 'updatedAt']) && (
+                             isSelfLeavingResource(existing(), incoming()) ||
+                             (request.auth.uid in incoming().collaboratorUids &&
+                              request.auth.uid in incoming().collabRoles &&
+                              isValidCollabRole(incoming().collabRoles[request.auth.uid]) &&
+                              incoming().collaboratorUids.hasAll(('collaboratorUids' in existing()) ? existing().collaboratorUids : []) &&
+                              incoming().collaboratorUids.size() <= (('collaboratorUids' in existing()) ? existing().collaboratorUids.size() : 0) + 1 &&
+                              incoming().collabRoles.diff(('collabRoles' in existing()) ? existing().collabRoles : {}).affectedKeys().hasOnly([request.auth.uid]) &&
+                              matchesPendingCollabInvite('folder_' + userId + '_' + folderId, incoming().collabRoles[request.auth.uid]))
+                           ))
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(folderId);
+
+        // Folder Version History (Host & Admin only)
+        match /versions/{versionId} {
+          allow get, list: if isSignedIn() &&
+                              isValidId(folderId) &&
+                              isFolderCollabAdminOrOwner(userId, folderId);
+
+          allow create: if isSignedIn() &&
+                           isValidId(folderId) &&
+                           isValidId(versionId) &&
+                           isFolderCollabAdminOrOwner(userId, folderId) &&
+                           isValidVersionHistoryEntry(userId, 'folder', folderId, '', incoming());
+
+          allow update: if false;
+
+          allow delete: if isSignedIn() &&
+                           isValidId(folderId) &&
+                           isValidId(versionId) &&
+                           isFolderCollabAdminOrOwner(userId, folderId);
+        }
+      }
+
+      // Tracks
+      match /tracks/{trackId} {
+        allow get: if isSignedIn() && isValidId(trackId) && (
+          isOwner(userId) ||
+          isDocCollaborator(existing()) ||
+          ('folderId' in existing() && isFolderCollabMember(userId, existing().folderId))
+        );
+        allow list: if isSignedIn() && (
+          isOwner(userId) ||
+          request.auth.uid in resource.data.collaboratorUids
+        );
+
+        allow create: if isSignedIn() &&
+                         isValidId(trackId) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'folderId', 'name', 'genre', 'bpm', 'mood',
+                           'status', 'lyrics', 'altLyrics', 'notes', 'coverFileName', 'coverData', 'orderIndex',
+                           'collaboratorUids', 'collabRoles', 'writerSplits', 'sectionAttributions', 'references', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTrack(userId, incoming()) &&
+                         (exists(/databases/$(database)/documents/users/$(userId)/folders/$(incoming().folderId)) ||
+                          existsAfter(/databases/$(database)/documents/users/$(userId)/folders/$(incoming().folderId))) &&
+                         isFolderCollabAdminOrOwner(userId, incoming().folderId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(trackId) &&
+                         incoming().userId == existing().userId &&
+                         canPreserveOrBackfillCreatedAt(existing(), incoming()) && (
+                           // Branch 1: Owner or Admin collaborator (full edits + collaborator management)
+                           ((isOwner(userId) || (isDocCollaborator(existing()) && docCollabRole(existing()) == 'admin')) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'folderId', 'name', 'genre', 'bpm', 'mood', 'status', 'lyrics', 'altLyrics', 'notes',
+                              'coverFileName', 'coverData', 'orderIndex', 'collaboratorUids', 'collabRoles',
+                              'writerSplits', 'sectionAttributions', 'references', 'createdAt', 'updatedAt'
+                            ]) &&
+                            (incoming().folderId == existing().folderId ||
+                             isFolderCollabAdminOrOwner(userId, incoming().folderId))) ||
+                           // Branch 2: Writer collaborator (lyrics, altLyrics, notes, section attributions, and references ONLY)
+                           (isDocCollaborator(existing()) &&
+                            docCollabRole(existing()) == 'writer' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'lyrics', 'altLyrics', 'notes', 'sectionAttributions', 'references', 'updatedAt'
+                            ])) ||
+                           // Branch 3 & 4: Invitee accepting pending folder/track invite, syncing folder role, OR Collaborator self-leave
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['collaboratorUids', 'collabRoles', 'updatedAt']) && (
+                             isSelfLeavingResource(existing(), incoming()) ||
+                             (request.auth.uid in incoming().collaboratorUids &&
+                              request.auth.uid in incoming().collabRoles &&
+                              isValidCollabRole(incoming().collabRoles[request.auth.uid]) &&
+                              incoming().collaboratorUids.hasAll(('collaboratorUids' in existing()) ? existing().collaboratorUids : []) &&
+                              incoming().collaboratorUids.size() <= (('collaboratorUids' in existing()) ? existing().collaboratorUids.size() : 0) + 1 &&
+                              incoming().collabRoles.diff(('collabRoles' in existing()) ? existing().collabRoles : {}).affectedKeys().hasOnly([request.auth.uid]) &&
+                              (matchesPendingCollabInvite('folder_' + userId + '_' + existing().folderId, incoming().collabRoles[request.auth.uid]) ||
+                               matchesPendingCollabInvite('track_' + userId + '_' + trackId, incoming().collabRoles[request.auth.uid]) ||
+                               (isFolderCollabMember(userId, existing().folderId) &&
+                                docCollabRole(get(/databases/$(database)/documents/users/$(userId)/folders/$(existing().folderId)).data) == incoming().collabRoles[request.auth.uid])))
+                           ))
+                         ) &&
+                         isValidTrack(userId, incoming());
+
+        allow delete: if isSignedIn() && isValidId(trackId) && (
+          isOwner(userId) ||
+          (isDocCollaborator(existing()) && docCollabRole(existing()) == 'admin')
+        );
+
+        // Collaborative Track Voice Memos (All collaborators can listen; Host/Admin/Writer can record; Commenter blocked)
+        match /memos/{memoId} {
+          allow get: if isSignedIn() && isValidId(trackId) && isValidId(memoId) &&
+                        canReadTrackMemos(userId, trackId);
+          allow list: if isSignedIn() && isValidId(trackId) &&
+                         canReadTrackMemos(userId, trackId);
+
+          allow create: if isSignedIn() &&
+                           isValidId(trackId) &&
+                           isValidId(memoId) &&
+                           canRecordTrackMemos(userId, trackId) &&
+                           incoming().keys().hasAll([
+                             'userId', 'trackId', 'folderId', 'name', 'structureLabel',
+                             'authorId', 'authorUsername', 'authorDisplayName',
+                             'durationMs', 'audioFileName', 'audioData', 'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'userId', 'trackId', 'folderId', 'name', 'structureLabel',
+                             'authorId', 'authorUsername', 'authorDisplayName',
+                             'durationMs', 'audioFileName', 'audioData', 'createdAt', 'updatedAt'
+                           ]) &&
+                           isValidTrackMemo(userId, trackId, incoming()) &&
+                           incoming().authorId == request.auth.uid;
+
+          allow update: if isSignedIn() &&
+                           isValidId(trackId) &&
+                           isValidId(memoId) &&
+                           isValidTrackMemo(userId, trackId, incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().trackId == existing().trackId &&
+                           incoming().folderId == existing().folderId &&
+                           incoming().authorId == existing().authorId &&
+                           incoming().createdAt == existing().createdAt &&
+                           (canAdminTrackMemos(userId, trackId) ||
+                            (canRecordTrackMemos(userId, trackId) && existing().authorId == request.auth.uid)) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'structureLabel', 'durationMs', 'audioFileName', 'audioData', 'updatedAt'
+                           ]);
+
+          allow delete: if isSignedIn() && isValidId(trackId) && isValidId(memoId) && (
+            canAdminTrackMemos(userId, trackId) ||
+            (canRecordTrackMemos(userId, trackId) && existing().authorId == request.auth.uid)
+          );
+        }
+
+        // Track Version History (Host / Admin only)
+        match /versions/{versionId} {
+          allow get, list: if isSignedIn() && isValidId(trackId) && canAdminTrackMemos(userId, trackId);
+
+          allow create: if isSignedIn() &&
+                           isValidId(trackId) &&
+                           isValidId(versionId) &&
+                           canAdminTrackMemos(userId, trackId) &&
+                           isValidVersionHistoryEntry(
+                             userId,
+                             'track',
+                             get(trackDocPath(userId, trackId)).data.folderId,
+                             trackId,
+                             incoming()
+                           );
+
+          allow update: if false;
+
+          allow delete: if isSignedIn() && isValidId(trackId) && isValidId(versionId) && canAdminTrackMemos(userId, trackId);
+        }
+      }
+
+      // Voice Memos
+      match /memos/{memoId} {
+        allow get: if isOwner(userId) && isValidId(memoId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(memoId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'trackId', 'name', 'durationMs', 'audioFileName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'trackId', 'name', 'structureLabel', 'durationMs', 'audioFileName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMemo(incoming()) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/tracks/$(incoming().trackId));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(memoId) &&
+                         isValidMemo(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().trackId == existing().trackId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'structureLabel', 'durationMs', 'audioFileName', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(memoId);
+      }
+
+      // Lyric Idea Vault
+      match /vaultItems/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll(['userId', 'trackId', 'sectionLabel', 'text', 'tags', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'trackId', 'sectionLabel', 'text', 'tags', 'createdAt', 'updatedAt']) &&
+                         isValidVaultItem(userId, incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidVaultItem(userId, incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['trackId', 'sectionLabel', 'text', 'tags', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // Live Setlist Builder
+      match /setlists/{setlistId} {
+        allow get: if isOwner(userId) && isValidId(setlistId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(setlistId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'venueOrDate', 'notes', 'sortMode', 'tracks', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'venueOrDate', 'notes', 'sortMode', 'tracks', 'createdAt', 'updatedAt']) &&
+                         isValidSetlist(userId, incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(setlistId) &&
+                         isValidSetlist(userId, incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'venueOrDate', 'notes', 'sortMode', 'tracks', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(setlistId);
+      }
+    }
+
+    // PII-free searchable public artist profiles
+    match /publicProfiles/{profileUserId} {
+      allow get: if isSignedIn() && isValidId(profileUserId);
+      allow list: if isSignedIn() &&
+                     (resource.data.discoverable == true ||
+                      (resource.data.username is string && resource.data.username != ''));
+
+      allow create: if isOwner(profileUserId) &&
+                       isValidId(profileUserId) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'username', 'displayName', 'bio', 'roles', 'location',
+                         'avatarData', 'availabilityStatus', 'dawSetup', 'socialHandle', 'websiteUrl',
+                         'showEmailOnProfile', 'publicEmail',
+                         'bannerMode', 'bannerData', 'bannerAH', 'bannerAS', 'bannerAL',
+                         'bannerBH', 'bannerBS', 'bannerBL',
+                         'pinnedTrackId', 'pinnedTrackTitle', 'pinnedFolderId', 'pinnedFolderName',
+                         'profileThemeMode',
+                         'profileThemeAH', 'profileThemeAS', 'profileThemeAL',
+                         'profileThemeBH', 'profileThemeBS', 'profileThemeBL', 'profileThemeAngleDeg',
+                         'customStatusText', 'customStatusExpiresAtMs',
+                         'discoverable', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPublicProfile(incoming());
+
+      allow update: if isOwner(profileUserId) &&
+                       isValidId(profileUserId) &&
+                       incoming().userId == existing().userId &&
+                       canPreserveOrBackfillCreatedAt(existing(), incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'username', 'displayName', 'bio', 'roles', 'location',
+                         'avatarData', 'availabilityStatus', 'dawSetup', 'socialHandle', 'websiteUrl',
+                         'showEmailOnProfile', 'publicEmail',
+                         'bannerMode', 'bannerData', 'bannerAH', 'bannerAS', 'bannerAL',
+                         'bannerBH', 'bannerBS', 'bannerBL',
+                         'pinnedTrackId', 'pinnedTrackTitle', 'pinnedFolderId', 'pinnedFolderName',
+                         'profileThemeMode',
+                         'profileThemeAH', 'profileThemeAS', 'profileThemeAL',
+                         'profileThemeBH', 'profileThemeBS', 'profileThemeBL', 'profileThemeAngleDeg',
+                         'customStatusText', 'customStatusExpiresAtMs',
+                         'discoverable', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPublicProfile(incoming());
+
+      allow delete: if isSignedIn() && isValidId(profileUserId) &&
+                       (isOwner(profileUserId) ||
+                        (resource != null && isOrphanedProfileReclaimable(profileUserId, existing())));
+
+      // Pinned spotlight song & pinned spotlight folder (public read-only showcase slots)
+      match /spotlights/{slotId} {
+        allow get: if isSignedIn() && isValidId(profileUserId) && slotId in ['track', 'folder'];
+        allow list: if isSignedIn() && isValidId(profileUserId);
+
+        allow create, update: if isOwner(profileUserId) &&
+                                 isValidId(profileUserId) && (
+                                   (slotId == 'track' &&
+                                    incoming().keys().hasAll([
+                                      'userId', 'trackId', 'folderId', 'folderName', 'name',
+                                      'genre', 'bpm', 'mood', 'status', 'lyrics', 'updatedAt'
+                                    ]) &&
+                                    incoming().keys().hasOnly([
+                                      'userId', 'trackId', 'folderId', 'folderName', 'name',
+                                      'genre', 'bpm', 'mood', 'status', 'lyrics', 'coverData',
+                                      'audioPreviewData', 'audioPreviewFileName', 'audioPreviewDurationMs', 'updatedAt'
+                                    ]) &&
+                                    isValidSpotlightTrack(profileUserId, incoming())) ||
+                                   (slotId == 'folder' &&
+                                    incoming().keys().hasAll([
+                                      'userId', 'folderId', 'type', 'name', 'genre',
+                                      'mood', 'status', 'notes', 'tracks', 'updatedAt'
+                                    ]) &&
+                                    incoming().keys().hasOnly([
+                                      'userId', 'folderId', 'type', 'name', 'genre',
+                                      'mood', 'status', 'notes', 'coverData', 'tracks', 'updatedAt'
+                                    ]) &&
+                                    isValidSpotlightFolder(profileUserId, incoming()))
+                                 );
+
+        allow delete: if isSignedIn() && isValidId(profileUserId) && slotId in ['track', 'folder'] &&
+                         (isOwner(profileUserId) ||
+                          !exists(userDocPath(profileUserId)) ||
+                          (exists(/databases/$(database)/documents/publicProfiles/$(profileUserId)) &&
+                           isOrphanedProfileReclaimable(
+                             profileUserId,
+                             get(/databases/$(database)/documents/publicProfiles/$(profileUserId)).data
+                           )));
+      }
+    }
+
+    // Friend requests & friendships
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        resource != null
+          ? (request.auth.uid in existing().participantUids)
+          : (requestId.matches('^' + request.auth.uid + '_.+$') || requestId.matches('^.+_' + request.auth.uid + '$'))
+      );
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().keys().hasAll([
+                         'fromUserId', 'toUserId', 'participantUids',
+                         'fromUsername', 'fromDisplayName', 'toUsername', 'toDisplayName',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'fromUserId', 'toUserId', 'participantUids',
+                         'fromUsername', 'fromDisplayName', 'toUsername', 'toDisplayName',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFriendRequest(incoming()) &&
+                       incoming().fromUserId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       exists(/databases/$(database)/documents/publicProfiles/$(incoming().toUserId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidFriendRequest(incoming()) &&
+                       incoming().fromUserId == existing().fromUserId &&
+                       incoming().toUserId == existing().toUserId &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status == 'pending' &&
+                       request.auth.uid == existing().toUserId &&
+                       incoming().status in ['accepted', 'declined'] &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && request.auth.uid in existing().participantUids;
+    }
+
+    // Direct message requests, DMs, and Friend Group Chats (up to 10 participants)
+    match /conversations/{convId} {
+      allow get: if isSignedIn() && isValidId(convId) && (
+        resource != null
+          ? (request.auth.uid in existing().participantUids)
+          : (convId.matches('^' + request.auth.uid + '_.+$') ||
+             convId.matches('^.+_' + request.auth.uid + '$') ||
+             convId.matches('^grp_' + request.auth.uid + '_.+$'))
+      );
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(convId) &&
+                       incoming().keys().hasAll([
+                         'participantUids', 'requesterId', 'recipientId',
+                         'requesterName', 'requesterUsername', 'recipientName', 'recipientUsername',
+                         'requestStatus', 'lastMessageText', 'lastSenderId', 'unreadByUid',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'participantUids', 'requesterId', 'recipientId',
+                         'requesterName', 'requesterUsername', 'recipientName', 'recipientUsername',
+                         'requestStatus', 'lastMessageText', 'lastSenderId', 'unreadByUid',
+                         'isGroup', 'groupName', 'groupIconData', 'adminUid', 'unreadByUids',
+                         'participantNames', 'participantUsernames',
+                         'pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidConversation(incoming()) &&
+                       incoming().requesterId == request.auth.uid &&
+                       incoming().lastSenderId == request.auth.uid && (
+                         // Branch A: Legacy 1-on-1 DM or Message Request
+                         (!incoming().get('isGroup', false) &&
+                          exists(/databases/$(database)/documents/publicProfiles/$(incoming().recipientId)) &&
+                          (incoming().requestStatus == 'pending' ||
+                           (incoming().requestStatus == 'accepted' &&
+                            exists(/databases/$(database)/documents/friendRequests/$(convId)) &&
+                            get(/databases/$(database)/documents/friendRequests/$(convId)).data.status == 'accepted'))) ||
+                         // Branch B: Friend Group Chat (2 to 10 participants including creator)
+                         (incoming().get('isGroup', false) == true &&
+                          incoming().participantUids.size() >= 2 &&
+                          incoming().participantUids.size() <= 10 &&
+                          incoming().adminUid == request.auth.uid &&
+                          request.auth.uid in incoming().participantUids &&
+                          incoming().requestStatus == 'accepted')
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(convId) &&
+                       isValidConversation(incoming()) &&
+                       incoming().requesterId == existing().requesterId &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // 1-on-1 DM branches
+                         (!existing().get('isGroup', false) &&
+                          !incoming().get('isGroup', false) &&
+                          incoming().participantUids == existing().participantUids && (
+                            // Action 1: Recipient accepts or declines a pending message request
+                            (existing().requestStatus == 'pending' &&
+                             request.auth.uid == existing().recipientId &&
+                             incoming().requestStatus in ['accepted', 'declined'] &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['requestStatus', 'unreadByUid', 'updatedAt'])) ||
+                            // Action 2: Participant sends a new message in accepted thread (or requester adds note while pending)
+                            ((existing().requestStatus == 'accepted' ||
+                              (existing().requestStatus == 'pending' && request.auth.uid == existing().requesterId)) &&
+                             request.auth.uid in existing().participantUids &&
+                             incoming().requestStatus == existing().requestStatus &&
+                             incoming().lastSenderId == request.auth.uid &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderId', 'unreadByUid', 'updatedAt'])) ||
+                            // Action 3: Participant marks thread read
+                            (request.auth.uid in existing().participantUids &&
+                             incoming().unreadByUid == '' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['unreadByUid', 'updatedAt'])) ||
+                            // Action 4: Departing user marks their own DM participant profile as Account Deleted
+                            (request.auth.uid == existing().requesterId &&
+                             incoming().requesterName == 'Account Deleted' &&
+                             incoming().requesterUsername == '' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['requesterName', 'requesterUsername', 'updatedAt'])) ||
+                            (request.auth.uid == existing().recipientId &&
+                             incoming().recipientName == 'Account Deleted' &&
+                             incoming().recipientUsername == '' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['recipientName', 'recipientUsername', 'updatedAt'])) ||
+                            // Action 5: Accepted DM participant pins or unpins a message
+                            (existing().requestStatus == 'accepted' &&
+                             request.auth.uid in existing().participantUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender', 'updatedAt'
+                             ])) ||
+                            // Action 6: Participant refreshes conversation preview (and clears legacy pin if removed) after editing/deleting own message
+                            ((existing().requestStatus == 'accepted' ||
+                              (existing().requestStatus == 'pending' && request.auth.uid == existing().requesterId)) &&
+                             request.auth.uid in existing().participantUids &&
+                             incoming().requestStatus == existing().requestStatus &&
+                             incoming().lastSenderId in existing().participantUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'lastMessageText', 'lastSenderId', 'pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender', 'updatedAt'
+                             ]) &&
+                             (!incoming().diff(existing()).affectedKeys().hasAny(['pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender']) ||
+                              (incoming().get('pinnedMessageId', '') == '' &&
+                               incoming().get('pinnedMessageText', '') == '' &&
+                               incoming().get('pinnedMessageSender', '') == '')))
+                          )) ||
+                         // Group chat branches (existing isGroup == true)
+                         (existing().get('isGroup', false) == true &&
+                          incoming().get('isGroup', false) == true &&
+                          incoming().adminUid == existing().adminUid && (
+                            // Group Action 1: Participant sends a message
+                            (request.auth.uid in existing().participantUids &&
+                             incoming().participantUids == existing().participantUids &&
+                             incoming().get('groupName', '') == existing().get('groupName', '') &&
+                             incoming().requestStatus == existing().requestStatus &&
+                             incoming().lastSenderId == request.auth.uid &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'lastMessageText', 'lastSenderId', 'unreadByUid', 'unreadByUids', 'updatedAt'
+                             ])) ||
+                            // Group Action 2: Participant marks group read (removes only own UID from unreadByUids)
+                            (request.auth.uid in existing().participantUids &&
+                             incoming().participantUids == existing().participantUids &&
+                             !(request.auth.uid in incoming().get('unreadByUids', [])) &&
+                             existing().get('unreadByUids', []).hasAll(incoming().get('unreadByUids', [])) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['unreadByUid', 'unreadByUids', 'updatedAt'])) ||
+                            // Group Action 3: Admin renames group, updates icon, adds friends (cap 10), or removes non-admin members
+                            (request.auth.uid == existing().adminUid &&
+                             existing().adminUid in incoming().participantUids &&
+                             incoming().participantUids.size() >= 1 &&
+                             incoming().participantUids.size() <= 10 &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'groupName', 'groupIconData', 'participantUids', 'participantNames', 'participantUsernames',
+                               'unreadByUids', 'unreadByUid', 'lastMessageText', 'lastSenderId', 'updatedAt'
+                             ])) ||
+                            // Group Action 4: Non-admin participant self-leaves group
+                            (request.auth.uid != existing().adminUid &&
+                             request.auth.uid in existing().participantUids &&
+                             !(request.auth.uid in incoming().participantUids) &&
+                             existing().participantUids.hasAll(incoming().participantUids) &&
+                             incoming().participantUids.size() == existing().participantUids.size() - 1 &&
+                             !(request.auth.uid in incoming().get('unreadByUids', [])) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'participantUids', 'unreadByUids', 'unreadByUid', 'updatedAt'
+                             ])) ||
+                            // Group Action 5: Participant pins or unpins a message
+                            (request.auth.uid in existing().participantUids &&
+                             incoming().participantUids == existing().participantUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender', 'updatedAt'
+                             ])) ||
+                            // Group Action 6: Participant refreshes group preview (and clears legacy pin if removed) after editing/deleting own message
+                            (request.auth.uid in existing().participantUids &&
+                             incoming().participantUids == existing().participantUids &&
+                             incoming().lastSenderId in existing().participantUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'lastMessageText', 'lastSenderId', 'pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender', 'updatedAt'
+                             ]) &&
+                             (!incoming().diff(existing()).affectedKeys().hasAny(['pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender']) ||
+                              (incoming().get('pinnedMessageId', '') == '' &&
+                               incoming().get('pinnedMessageText', '') == '' &&
+                               incoming().get('pinnedMessageSender', '') == '')))
+                          ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(convId) && (
+        (!existing().get('isGroup', false) && request.auth.uid in existing().participantUids) ||
+        (existing().get('isGroup', false) == true && request.auth.uid == existing().adminUid)
+      );
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(messageId) && request.auth.uid in existing().participantUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['conversationId', 'senderId', 'participantUids', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly([
+                           'conversationId', 'senderId', 'participantUids', 'text', 'imageData',
+                           'senderName', 'senderUsername', 'mentionedUsernames', 'createdAt'
+                         ]) &&
+                         isValidMessage(incoming()) &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().conversationId == convId &&
+                         request.auth.uid in incoming().participantUids &&
+                         existsAfter(/databases/$(database)/documents/conversations/$(convId)) &&
+                         canCreateMessageInConv(convId, incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         isValidMessage(incoming()) &&
+                         incoming().conversationId == existing().conversationId &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().participantUids == existing().participantUids &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Sender edits own message text
+                           (request.auth.uid == existing().senderId &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'text', 'edited', 'editedAtMs', 'mentionedUsernames'
+                            ]) &&
+                            incoming().edited == true) ||
+                           // Group or accepted DM participant pins/unpins message (up to 100 enforced client-side)
+                           (request.auth.uid in existing().participantUids &&
+                            exists(/databases/$(database)/documents/conversations/$(convId)) &&
+                            (get(/databases/$(database)/documents/conversations/$(convId)).data.get('isGroup', false) == true ||
+                             get(/databases/$(database)/documents/conversations/$(convId)).data.requestStatus == 'accepted') &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'pinned', 'pinnedByUid', 'pinnedByName', 'pinnedAtMs'
+                            ]))
+                         );
+        allow delete: if isSignedIn() && isValidId(messageId) && (
+          request.auth.uid == existing().senderId ||
+          (request.auth.uid in existing().participantUids &&
+           !existsAfter(/databases/$(database)/documents/conversations/$(convId)))
+        );
+      }
+    }
+
+    // Recipient-scoped @username mention, friend, & collab alerts
+    match /mentionAlerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && existing().recipientUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(alertId) &&
+                       incoming().keys().hasAll([
+                         'recipientUid', 'senderUid', 'senderUsername', 'senderDisplayName',
+                         'sourceType', 'sourceId', 'secondaryId', 'tertiaryId',
+                         'sourceTitle', 'previewText', 'read', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'recipientUid', 'senderUid', 'senderUsername', 'senderDisplayName',
+                         'sourceType', 'sourceId', 'secondaryId', 'tertiaryId',
+                         'sourceTitle', 'previewText', 'read', 'createdAt'
+                       ]) &&
+                       isValidMentionAlert(incoming()) &&
+                       incoming().senderUid == request.auth.uid &&
+                       incoming().recipientUid != request.auth.uid &&
+                       incoming().read == false &&
+                       exists(/databases/$(database)/documents/publicProfiles/$(incoming().recipientUid));
+
+      allow update: if isSignedIn() &&
+                       isValidId(alertId) &&
+                       existing().recipientUid == request.auth.uid &&
+                       isValidMentionAlert(incoming()) &&
+                       incoming().recipientUid == existing().recipientUid &&
+                       incoming().senderUid == existing().senderUid &&
+                       incoming().sourceType == existing().sourceType &&
+                       incoming().sourceId == existing().sourceId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().read == true &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isSignedIn() && isValidId(alertId) && existing().recipientUid == request.auth.uid;
+    }
+
+    // Multi-user Collaboration Rooms (Folders & Specific Tracks)
+    match /collabProjects/{collabId} {
+      allow get: if isSignedIn() && isValidId(collabId) && (
+        resource != null
+          ? (request.auth.uid == existing().ownerId ||
+             request.auth.uid in existing().memberUids ||
+             exists(inviteDoc(collabId, request.auth.uid)))
+          : collabId.matches('^(folder|track)_.+$')
+      );
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(collabId) &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'scopeType', 'folderId', 'trackId', 'trackIds', 'title',
+                         'ownerName', 'ownerUsername', 'memberUids', 'roleMap',
+                         'bannedUids', 'blacklistedUsernames', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'scopeType', 'folderId', 'trackId', 'trackIds', 'title',
+                         'ownerName', 'ownerUsername', 'memberUids', 'roleMap',
+                         'bannedUids', 'blacklistedUsernames',
+                         'pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCollabProject(incoming()) &&
+                       (
+                         (incoming().scopeType == 'folder' &&
+                          collabId == ('folder_' + incoming().ownerId + '_' + incoming().folderId) &&
+                          incoming().trackId == '' &&
+                          request.auth.uid == incoming().ownerId &&
+                          exists(/databases/$(database)/documents/users/$(incoming().ownerId)/folders/$(incoming().folderId))) ||
+                         (incoming().scopeType == 'track' &&
+                          collabId == ('track_' + incoming().ownerId + '_' + incoming().trackId) &&
+                          incoming().trackId != '' &&
+                          exists(/databases/$(database)/documents/users/$(incoming().ownerId)/tracks/$(incoming().trackId)) &&
+                          (request.auth.uid == incoming().ownerId ||
+                           docCollabRole(get(/databases/$(database)/documents/users/$(incoming().ownerId)/tracks/$(incoming().trackId)).data) == 'admin' ||
+                           isFolderCollabAdminOrOwner(
+                             incoming().ownerId,
+                             get(/databases/$(database)/documents/users/$(incoming().ownerId)/tracks/$(incoming().trackId)).data.folderId
+                           )))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(collabId) &&
+                       isValidCollabProject(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().scopeType == existing().scopeType &&
+                       incoming().folderId == existing().folderId &&
+                       incoming().trackId == existing().trackId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Branch 1: Host or Admin manages team, roles, trackIds, kicks, bans, username blacklist
+                         (isCollabHostOrAdmin(existing()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'trackIds', 'ownerName', 'ownerUsername', 'memberUids',
+                            'roleMap', 'bannedUids', 'blacklistedUsernames',
+                            'pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender', 'updatedAt'
+                          ])) ||
+                         // Branch 4: Writer/Admin updates legacy pinned team chat message, or any active member clears a deleted legacy pin
+                         (request.auth.uid in existing().memberUids &&
+                          !(request.auth.uid in existing().bannedUids) &&
+                          request.auth.uid in existing().roleMap &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'pinnedMessageId', 'pinnedMessageText', 'pinnedMessageSender', 'updatedAt'
+                          ]) && (
+                            existing().roleMap[request.auth.uid] in ['admin', 'writer'] ||
+                            (incoming().get('pinnedMessageId', '') == '' &&
+                             incoming().get('pinnedMessageText', '') == '' &&
+                             incoming().get('pinnedMessageSender', '') == '' &&
+                             existing().get('pinnedMessageId', '') != '' &&
+                             !existsAfter(/databases/$(database)/documents/collabProjects/$(collabId)/messages/$(existing().pinnedMessageId)))
+                          )) ||
+                         // Branch 2 & 3: Invitee accepting pending invite OR Collaborator self-leave
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'roleMap', 'updatedAt']) && (
+                           (incoming().memberUids.hasAll(existing().memberUids) &&
+                            incoming().memberUids.size() <= existing().memberUids.size() + 1 &&
+                            request.auth.uid in incoming().memberUids &&
+                            request.auth.uid in incoming().roleMap &&
+                            isValidCollabRole(incoming().roleMap[request.auth.uid]) &&
+                            incoming().roleMap.diff(existing().roleMap).affectedKeys().hasOnly([request.auth.uid]) &&
+                            matchesPendingCollabInvite(collabId, incoming().roleMap[request.auth.uid])) ||
+                           // Branch 3: Collaborator self-leave
+                           (request.auth.uid != existing().ownerId &&
+                            request.auth.uid in existing().memberUids &&
+                            !(request.auth.uid in incoming().memberUids) &&
+                            existing().memberUids.hasAll(incoming().memberUids) &&
+                            incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                            !(request.auth.uid in incoming().roleMap) &&
+                            incoming().roleMap.diff(existing().roleMap).affectedKeys().hasOnly([request.auth.uid]))
+                         ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(collabId) && request.auth.uid == existing().ownerId;
+
+      // Targeted Feedback Comments (Folder, Track, Structure, Highlighted Lines)
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(commentId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(commentId) &&
+                         incoming().keys().hasAll([
+                           'collabId', 'targetType', 'folderId', 'trackId', 'structureLabel', 'structureIndex',
+                           'lineStart', 'lineEnd', 'quotedText', 'authorId', 'authorUsername', 'authorDisplayName',
+                           'authorRole', 'text', 'resolved', 'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'collabId', 'targetType', 'folderId', 'trackId', 'structureLabel', 'structureIndex',
+                           'lineStart', 'lineEnd', 'quotedText', 'authorId', 'authorUsername', 'authorDisplayName',
+                           'authorRole', 'text', 'imageData', 'resolved', 'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCollabComment(incoming()) &&
+                         incoming().collabId == collabId &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().resolved == false &&
+                         canPostInCollab(collabId, incoming().authorRole) &&
+                         incoming().memberUids == getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(commentId) &&
+                         isValidCollabComment(incoming()) &&
+                         incoming().collabId == existing().collabId &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Author / Host / Admin edits text or resolves thread
+                           (exists(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+                            (request.auth.uid == existing().authorId ||
+                             request.auth.uid == get(/databases/$(database)/documents/collabProjects/$(collabId)).data.ownerId ||
+                             (request.auth.uid in get(/databases/$(database)/documents/collabProjects/$(collabId)).data.roleMap &&
+                              get(/databases/$(database)/documents/collabProjects/$(collabId)).data.roleMap[request.auth.uid] == 'admin')) &&
+                            request.auth.uid in get(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'resolved', 'updatedAt'])) ||
+                           // Sync memberUids with collabProject after join / kick / ban
+                           (existsAfter(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+                            request.auth.uid in getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']) &&
+                            incoming().memberUids == getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids)
+                         );
+
+        allow delete: if isSignedIn() && isValidId(commentId) && (
+          request.auth.uid == existing().authorId ||
+          (exists(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+           (request.auth.uid == get(/databases/$(database)/documents/collabProjects/$(collabId)).data.ownerId ||
+            (request.auth.uid in get(/databases/$(database)/documents/collabProjects/$(collabId)).data.roleMap &&
+             get(/databases/$(database)/documents/collabProjects/$(collabId)).data.roleMap[request.auth.uid] == 'admin')))
+        );
+      }
+
+      // Team Chat Messages
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(messageId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'collabId', 'senderId', 'senderUsername', 'senderDisplayName',
+                           'senderRole', 'text', 'memberUids', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'collabId', 'senderId', 'senderUsername', 'senderDisplayName',
+                           'senderRole', 'text', 'imageData', 'memberUids', 'createdAt'
+                         ]) &&
+                         isValidCollabChatMessage(incoming()) &&
+                         incoming().collabId == collabId &&
+                         incoming().senderId == request.auth.uid &&
+                         canChatInCollab(collabId, incoming().senderRole) &&
+                         incoming().memberUids == getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         isValidCollabChatMessage(incoming()) &&
+                         incoming().collabId == existing().collabId &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Sender edits own team message
+                           (request.auth.uid == existing().senderId &&
+                            request.auth.uid in existing().memberUids &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().edited == true &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'text', 'edited', 'editedAtMs'
+                            ])) ||
+                           // Writer, Admin, or Host pins/unpins a team chat message
+                           (canPinInCollab(collabId) &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'pinned', 'pinnedByUid', 'pinnedByName', 'pinnedAtMs'
+                            ])) ||
+                           // Sync memberUids with collabProject
+                           (existsAfter(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+                            request.auth.uid in getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']) &&
+                            incoming().memberUids == getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids)
+                         );
+
+        allow delete: if isSignedIn() && isValidId(messageId) && (
+          request.auth.uid == existing().senderId ||
+          (exists(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+           request.auth.uid == get(/databases/$(database)/documents/collabProjects/$(collabId)).data.ownerId)
+        );
+      }
+
+      // Proposed Lyric & Folder Metadata Edits (Comment-style non-destructive suggestions)
+      match /suggestions/{suggestionId} {
+        allow get: if isSignedIn() && isValidId(suggestionId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(suggestionId) &&
+                         incoming().keys().hasAll([
+                           'collabId', 'targetType', 'folderId', 'trackId', 'structureLabel', 'structureIndex',
+                           'lineStart', 'lineEnd', 'quotedText', 'proposedText', 'note', 'status',
+                           'authorId', 'authorUsername', 'authorDisplayName', 'authorRole',
+                           'reviewedByUid', 'reviewedByName', 'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'collabId', 'targetType', 'folderId', 'trackId', 'suggestionField',
+                           'currentCoverData', 'proposedCoverData', 'imageData', 'structureLabel', 'structureIndex',
+                           'lineStart', 'lineEnd', 'quotedText', 'proposedText', 'note', 'status',
+                           'authorId', 'authorUsername', 'authorDisplayName', 'authorRole',
+                           'reviewedByUid', 'reviewedByName', 'memberUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCollabSuggestion(incoming()) &&
+                         incoming().collabId == collabId &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().status == 'open' &&
+                         incoming().reviewedByUid == '' &&
+                         canSuggestInCollab(collabId, incoming().authorRole) &&
+                         incoming().memberUids == getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(suggestionId) &&
+                         isValidCollabSuggestion(incoming()) &&
+                         incoming().collabId == existing().collabId &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Host or Admin accepts or dismisses suggestion
+                           (exists(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+                            isCollabHostOrAdmin(get(/databases/$(database)/documents/collabProjects/$(collabId)).data) &&
+                            incoming().status in ['accepted', 'dismissed'] &&
+                            incoming().reviewedByUid == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'status', 'reviewedByUid', 'reviewedByName', 'updatedAt'
+                            ])) ||
+                           // Author withdraws open suggestion
+                           (request.auth.uid == existing().authorId &&
+                            existing().status == 'open' &&
+                            incoming().status == 'dismissed' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                           // Sync memberUids with collabProject
+                           (existsAfter(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+                            request.auth.uid in getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']) &&
+                            incoming().memberUids == getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids)
+                         );
+
+        allow delete: if isSignedIn() && isValidId(suggestionId) && (
+          request.auth.uid == existing().authorId ||
+          (exists(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+           isCollabHostOrAdmin(get(/databases/$(database)/documents/collabProjects/$(collabId)).data))
+        );
+      }
+
+      // Chronological Session Changelog & Project Activity Feed
+      match /activity/{activityId} {
+        allow get: if isSignedIn() && isValidId(activityId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(activityId) &&
+                         incoming().keys().hasAll([
+                           'collabId', 'trackId', 'actorId', 'actorUsername', 'actorDisplayName',
+                           'actorRole', 'actionType', 'summary', 'detail', 'memberUids', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'collabId', 'trackId', 'actorId', 'actorUsername', 'actorDisplayName',
+                           'actorRole', 'actionType', 'summary', 'detail', 'memberUids', 'createdAt'
+                         ]) &&
+                         isValidCollabActivity(incoming()) &&
+                         incoming().collabId == collabId &&
+                         incoming().actorId == request.auth.uid &&
+                         canPostInCollab(collabId, incoming().actorRole) &&
+                         incoming().memberUids == getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(activityId) &&
+                         isValidCollabActivity(incoming()) &&
+                         incoming().collabId == existing().collabId &&
+                         incoming().actorId == existing().actorId &&
+                         incoming().createdAt == existing().createdAt &&
+                         existsAfter(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+                         request.auth.uid in getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']) &&
+                         incoming().memberUids == getAfter(/databases/$(database)/documents/collabProjects/$(collabId)).data.memberUids;
+
+        allow delete: if isSignedIn() && isValidId(activityId) && (
+          request.auth.uid == existing().actorId ||
+          (exists(/databases/$(database)/documents/collabProjects/$(collabId)) &&
+           isCollabHostOrAdmin(get(/databases/$(database)/documents/collabProjects/$(collabId)).data))
+        );
+      }
+
+      // Live Session Presence (active collaborators inside shared folder / track)
+      match /presence/{memberUid} {
+        allow get: if isSignedIn() && isValidId(collabId) && isValidId(memberUid) &&
+                      exists(collabDoc(collabId)) &&
+                      (request.auth.uid == get(collabDoc(collabId)).data.ownerId ||
+                       request.auth.uid in get(collabDoc(collabId)).data.memberUids);
+
+        allow list: if isSignedIn() && isValidId(collabId) &&
+                       exists(collabDoc(collabId)) &&
+                       (request.auth.uid == get(collabDoc(collabId)).data.ownerId ||
+                        request.auth.uid in get(collabDoc(collabId)).data.memberUids);
+
+        allow create, update: if isSignedIn() &&
+                                 isValidId(collabId) &&
+                                 isValidId(memberUid) &&
+                                 request.auth.uid == memberUid &&
+                                 exists(collabDoc(collabId)) &&
+                                 (request.auth.uid == get(collabDoc(collabId)).data.ownerId ||
+                                  (request.auth.uid in get(collabDoc(collabId)).data.memberUids &&
+                                   !(request.auth.uid in get(collabDoc(collabId)).data.bannedUids))) &&
+                                 incoming().keys().hasAll([
+                                   'userId', 'displayName', 'username', 'scopeType', 'trackId', 'trackTitle', 'lastSeenMs'
+                                 ]) &&
+                                 incoming().keys().hasOnly([
+                                   'userId', 'displayName', 'username', 'avatarData',
+                                   'scopeType', 'trackId', 'trackTitle', 'lastSeenMs'
+                                 ]) &&
+                                 incoming().userId == request.auth.uid &&
+                                 incoming().displayName is string && incoming().displayName.size() <= 40 &&
+                                 incoming().username is string && incoming().username.size() <= 20 &&
+                                 (!('avatarData' in incoming()) || (incoming().avatarData is string && incoming().avatarData.size() <= 240000)) &&
+                                 incoming().scopeType is string && incoming().scopeType in ['folder', 'track'] &&
+                                 incoming().trackId is string && incoming().trackId.size() <= 128 &&
+                                 incoming().trackTitle is string && incoming().trackTitle.size() <= 80 &&
+                                 incoming().lastSeenMs is int && incoming().lastSeenMs >= 0;
+
+        allow delete: if isSignedIn() && isValidId(collabId) && isValidId(memberUid) && (
+          request.auth.uid == memberUid ||
+          (exists(collabDoc(collabId)) && request.auth.uid == get(collabDoc(collabId)).data.ownerId)
+        );
+      }
+    }
+
+    // Role-based Collaboration Invites
+    match /collabInvites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (
+        resource != null
+          ? (request.auth.uid in existing().viewerUids ||
+             (exists(collabDoc(existing().collabId)) &&
+              isCollabHostOrAdmin(get(collabDoc(existing().collabId)).data)))
+          : inviteId.matches('^(folder|track)_.+$')
+      );
+      allow list: if isSignedIn() && request.auth.uid in resource.data.viewerUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       incoming().keys().hasAll([
+                         'collabId', 'scopeType', 'folderId', 'trackId', 'projectTitle', 'ownerId',
+                         'ownerName', 'ownerUsername', 'fromUserId', 'fromUsername', 'fromDisplayName',
+                         'toUserId', 'toUsername', 'toDisplayName', 'viewerUids', 'role', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'collabId', 'scopeType', 'folderId', 'trackId', 'projectTitle', 'ownerId',
+                         'ownerName', 'ownerUsername', 'fromUserId', 'fromUsername', 'fromDisplayName',
+                         'toUserId', 'toUsername', 'toDisplayName', 'viewerUids', 'role', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCollabInvite(incoming()) &&
+                       inviteId == (incoming().collabId + '_' + incoming().toUserId) &&
+                       incoming().fromUserId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       exists(/databases/$(database)/documents/publicProfiles/$(incoming().toUserId)) &&
+                       existsAfter(/databases/$(database)/documents/collabProjects/$(incoming().collabId)) &&
+                       getAfter(/databases/$(database)/documents/collabProjects/$(incoming().collabId)).data.ownerId == incoming().ownerId &&
+                       (request.auth.uid == getAfter(/databases/$(database)/documents/collabProjects/$(incoming().collabId)).data.ownerId ||
+                        (request.auth.uid in getAfter(/databases/$(database)/documents/collabProjects/$(incoming().collabId)).data.memberUids &&
+                         request.auth.uid in getAfter(/databases/$(database)/documents/collabProjects/$(incoming().collabId)).data.roleMap &&
+                         getAfter(/databases/$(database)/documents/collabProjects/$(incoming().collabId)).data.roleMap[request.auth.uid] == 'admin')) &&
+                       !(incoming().toUserId in getAfter(/databases/$(database)/documents/collabProjects/$(incoming().collabId)).data.bannedUids) &&
+                       !(incoming().toUsername in getAfter(/databases/$(database)/documents/collabProjects/$(incoming().collabId)).data.blacklistedUsernames);
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidCollabInvite(incoming()) &&
+                       incoming().collabId == existing().collabId &&
+                       incoming().scopeType == existing().scopeType &&
+                       incoming().folderId == existing().folderId &&
+                       incoming().trackId == existing().trackId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().toUserId == existing().toUserId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Invitee accepts or declines
+                         (existing().status == 'pending' &&
+                          request.auth.uid == existing().toUserId &&
+                          incoming().viewerUids == existing().viewerUids &&
+                          incoming().fromUserId == existing().fromUserId &&
+                          incoming().status in ['accepted', 'declined'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                          (incoming().status == 'declined' ||
+                           (exists(/databases/$(database)/documents/collabProjects/$(existing().collabId)) &&
+                            !(request.auth.uid in get(/databases/$(database)/documents/collabProjects/$(existing().collabId)).data.bannedUids) &&
+                            !(existing().toUsername in get(/databases/$(database)/documents/collabProjects/$(existing().collabId)).data.blacklistedUsernames)))) ||
+                         // Host or Admin revokes invite, updates pending invite, or re-invites after declined/revoked/accepted
+                         (exists(/databases/$(database)/documents/collabProjects/$(existing().collabId)) &&
+                          isCollabHostOrAdmin(get(/databases/$(database)/documents/collabProjects/$(existing().collabId)).data) && (
+                            (incoming().status == 'revoked' &&
+                             incoming().viewerUids == existing().viewerUids &&
+                             incoming().fromUserId == existing().fromUserId &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                            (existing().status in ['pending', 'declined', 'revoked', 'accepted'] &&
+                             incoming().status == 'pending' &&
+                             incoming().fromUserId == request.auth.uid &&
+                             !(existing().toUserId in get(/databases/$(database)/documents/collabProjects/$(existing().collabId)).data.bannedUids) &&
+                             !(existing().toUsername in get(/databases/$(database)/documents/collabProjects/$(existing().collabId)).data.blacklistedUsernames) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'fromUserId', 'fromUsername', 'fromDisplayName',
+                               'projectTitle', 'role', 'viewerUids', 'status', 'updatedAt'
+                             ]))
+                          ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(inviteId) && (
+        request.auth.uid == existing().ownerId ||
+        request.auth.uid == existing().fromUserId ||
+        request.auth.uid == existing().toUserId
+      );
+    }
+
+    function isValidUsernameClaim(username, data) {
+      return username is string &&
+             username.matches('^[a-z0-9_]{3,20}$') &&
+             data.userId is string && isValidId(data.userId) &&
+             data.username is string && data.username == username &&
+             data.authEmail is string &&
+             data.authEmail.size() >= 3 && data.authEmail.size() <= 120 &&
+             data.authEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+             (!('terminated' in data) || data.terminated is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Username -> Auth Email Lookup Directory (exact get for login; never listable)
+    match /usernames/{username} {
+      allow get: if username.matches('^[a-z0-9_]{3,20}$');
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       incoming().keys().hasAll(['userId', 'username', 'authEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'authEmail', 'terminated', 'createdAt', 'updatedAt']) &&
+                       isValidUsernameClaim(username, incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       (!('terminated' in incoming()) || incoming().terminated == false);
+
+      allow update: if isSignedIn() &&
+                       isValidUsernameClaim(username, incoming()) &&
+                       incoming().createdAt == existing().createdAt && (
+                         (incoming().userId == existing().userId &&
+                          isOwner(existing().userId) &&
+                          (!('terminated' in existing()) || existing().terminated != true) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['authEmail', 'updatedAt'])) ||
+                         (incoming().userId == request.auth.uid &&
+                          isOrphanedUsernameReclaimable(existing()) &&
+                          (!('terminated' in incoming()) || incoming().terminated == false) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'authEmail', 'terminated', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       username.matches('^[a-z0-9_]{3,20}$') &&
+                       ((isOwner(existing().userId) && (!('terminated' in existing()) || existing().terminated != true)) ||
+                        isOrphanedUsernameReclaimable(existing()));
+    }
+
+    // Artist Follow Links ({followerUid}_{targetUid})
+    match /follows/{followId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(followId) &&
+                       incoming().keys().hasAll([
+                         'followerUid', 'targetUid', 'followerUsername', 'followerDisplayName',
+                         'targetUsername', 'targetDisplayName', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'followerUid', 'targetUid', 'followerUsername', 'followerDisplayName',
+                         'targetUsername', 'targetDisplayName', 'createdAt'
+                       ]) &&
+                       isValidArtistFollow(incoming()) &&
+                       incoming().followerUid == request.auth.uid &&
+                       incoming().followerUid != incoming().targetUid &&
+                       followId == (incoming().followerUid + '_' + incoming().targetUid) &&
+                       exists(/databases/$(database)/documents/publicProfiles/$(incoming().targetUid));
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(followId) &&
+                       isOwner(existing().followerUid);
+    }
+  }
+}

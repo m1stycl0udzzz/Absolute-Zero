@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Absolute Zero</title>
+<style>
+:root{--bg:#e9f0f4;--card:#f8fbfc;--ink:#0e2230;--mut:#64798a;--line:#cdd9e1;--acc:#0b6e99;--onacc:#fff;--warn:#b4531a;--dng:#b42318;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--card:#0d0d0d;--ink:#f2f2f2;--mut:#8f8f8f;--line:#272727;--acc:#6cc9f0;--onacc:#06202e;--warn:#f0a066;--dng:#ff8a80}}
+:root[data-theme="dark"]{--bg:#000;--card:#0d0d0d;--ink:#f2f2f2;--mut:#8f8f8f;--line:#272727;--acc:#6cc9f0;--onacc:#06202e;--warn:#f0a066;--dng:#ff8a80}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{max-width:680px;margin:0 auto;padding:18px 16px 60px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1{font-size:34px;font-weight:300;letter-spacing:-.02em;margin:6px 0 0}
+h1 b{font-weight:700;background:var(--accg) 0 0/200% 200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shift 8s ease-in-out infinite}
+.sub{color:var(--mut);margin:2px 0 16px}
+.k{display:inline-block;border:1px solid var(--acc);color:var(--acc);border-radius:4px;padding:0 6px;font-size:13px;margin-left:8px;vertical-align:middle}
+.bar{display:flex;gap:10px;align-items:center;margin:0 0 6px;color:var(--mut);font-size:14px}
+.bar select{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;flex:1}
+section{margin-top:22px}
+.sh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+h2{font-size:20px;margin:0;font-weight:600}
+h2 small{font-weight:400;color:var(--mut);font-size:13px;margin-left:8px}
+.add,.pri{background:var(--accg);color:var(--onacc);border:0;border-radius:8px;padding:8px 14px;font-weight:600}
+.list{display:flex;flex-direction:column;gap:8px;position:relative}
+.row{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 6px 4px 0;position:relative;touch-action:pan-y}
+.row.drag{z-index:5;box-shadow:0 8px 24px #0006;border-color:var(--acc);transition:none}
+.row.before{box-shadow:0 -3px 0 var(--acc)}
+.row.after{box-shadow:0 3px 0 var(--acc)}
+.grip{width:34px;align-self:stretch;display:flex;align-items:center;justify-content:center;color:var(--mut);touch-action:none;cursor:grab;user-select:none;font-size:18px}
+.info{flex:1;min-width:0;padding:8px 0;cursor:pointer}
+.nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt{font-size:13px;color:var(--mut)}
+.mt .w{color:var(--warn)}
+.ib{background:none;border:0;color:var(--mut);padding:10px;border-radius:8px;font-size:15px}
+
+.empty{border:1px dashed var(--line);border-radius:10px;padding:16px;color:var(--mut);text-align:center;font-size:14px}
+.back{background:none;border:0;color:var(--acc);padding:6px 0;font-weight:600}
+.modal{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:16px}
+.sheet{background:var(--card);border-radius:14px;padding:18px;width:100%;max-width:420px;border:1px solid var(--line)}
+.sheet h3{margin:0 0 10px}
+.sheet input{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.btns button{border-radius:8px;padding:9px 14px;border:1px solid var(--line);background:none}
+.btns .pri{border:0;background:var(--accg);color:var(--onacc)}
+.btns .dng{background:var(--dng);color:#fff}
+.tt{width:100%;font-size:26px;font-weight:600;background:none;border:0;border-bottom:1px solid var(--line);padding:6px 0;margin:4px 0 10px;outline:none}
+.tt:focus{border-color:var(--acc)}
+.meta{display:flex;gap:8px;margin-bottom:10px}
+.meta input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
+.chips button{white-space:nowrap;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px}
+.lyr,.nts{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;resize:vertical;outline:none}
+.lyr{min-height:46vh;font:18px/1.7 Georgia,"Times New Roman",serif}
+.nts{min-height:90px;font-size:15px}
+.lyr:focus,.nts:focus{border-color:var(--acc)}
+.stat{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin:6px 2px 14px}
+label.l{display:block;font-size:14px;color:var(--mut);margin:6px 0 4px}
+.tb{display:flex;justify-content:space-between;align-items:center;min-height:40px}
+.gear{font-size:22px}
+.cv{width:46px;height:46px;border-radius:9px;flex:none;background:var(--accg) center/cover;color:var(--onacc);display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer;margin-left:8px;transition:transform .2s}
+
+.cv.big{width:68px;height:68px;margin:0;font-size:28px;border-radius:12px}
+.hd{display:flex;gap:14px;align-items:center;margin:8px 0 12px}.hd .tt{margin:0}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes pop{from{opacity:0;transform:translateY(28px) scale(.96)}}
+@keyframes fade{from{opacity:0}}
+@keyframes shift{50%{background-position:100% 100%}}
+@keyframes pulse{from{box-shadow:0 0 0 0 #e5484d99}to{box-shadow:0 0 0 14px #e5484d00}}
+.row{animation:rise .4s backwards;animation-delay:calc(var(--i,0)*50ms);transition:box-shadow .2s,border-color .2s}
+
+.modal{animation:fade .2s}.sheet{animation:pop .32s cubic-bezier(.2,.9,.3,1.15);max-height:92vh;overflow:auto}
+button{transition:transform .12s,filter .15s}button:active{transform:scale(.94)}
+
+.meta,.chips,.lyr,.hd{animation:rise .45s backwards}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;margin-bottom:6px}
+.seg button{flex:1;border:0;background:none;padding:7px;border-radius:7px}
+.seg .on{background:var(--accg);color:var(--onacc);font-weight:600}
+.wheel{width:190px;height:190px;border-radius:50%;margin:12px auto;position:relative;touch-action:none;cursor:crosshair;background:radial-gradient(circle closest-side,#fff,#fff0),conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+.wheel i{position:absolute;width:22px;height:22px;margin:-11px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #0006;pointer-events:none}
+.sw{display:flex;gap:12px;justify-content:center;margin-bottom:8px}
+.sw button{width:36px;height:36px;border-radius:50%;border:2px solid var(--line)}
+.sw .on{border-color:var(--ink);transform:scale(1.15)}
+#lt{width:100%;accent-color:var(--acc)}
+.prev{margin-top:10px;padding:10px;border-radius:10px;background:var(--accg);color:var(--onacc);text-align:center;font-weight:600}
+.memos{margin-top:18px}
+.memo{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 8px 6px 12px;margin-bottom:8px;animation:rise .3s backwards}
+.mh{display:flex;align-items:center;gap:4px}.mh span:first-child{flex:1;font-weight:600}
+.memo audio{width:100%;height:36px}
+.rec{background:#e5484d;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-weight:600}.rec.on{animation:pulse 1s infinite}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#app{position:relative;z-index:1}
+.st{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--c);color:var(--ink);background:none;border-radius:999px;padding:1px 9px 1px 7px;font-size:12px;margin-right:6px}
+.st:before,.stopt:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.stopt{display:flex;align-items:center;gap:10px;width:100%;background:none;border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-bottom:6px;text-align:left}
+.metro{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.metro .ib{border:1px solid var(--line);padding:6px 9px;font-size:13px}
+.md{width:14px;height:14px;border-radius:50%;background:var(--line);margin-left:auto}
+.md.hit{animation:beat .28s}
+@keyframes beat{from{background:var(--acc);transform:scale(1.9)}}
+.tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 6px;flex:2;min-width:0}
+.tags:focus-within{border-color:var(--acc)}
+.tags input{flex:1;min-width:90px;border:0!important;background:none!important;padding:4px!important;outline:none;width:auto!important}
+.tag{display:inline-flex;align-items:center;background:var(--accg);color:var(--onacc);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
+.tag b{cursor:pointer;padding:0 6px;font-weight:400}
+.srch{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);margin:0 0 8px;outline:none}
+.srch:focus{border-color:var(--acc)}
+.prog{height:6px;border-radius:6px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accg);transition:width .5s}
+.tagadd{border:0;background:none;color:var(--acc);font-size:22px;line-height:1;padding:0 8px}
+.sheet select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.bk{display:flex;gap:8px;margin-bottom:4px}.bk button{flex:1;border:1px solid var(--line);border-radius:8px;padding:9px;background:none}
+.af input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);margin-bottom:8px;outline:none}
+.af input:focus{border-color:var(--acc)}
+.err{color:var(--dng);font-size:14px;min-height:20px;margin:0 0 6px}
+.acct{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}.acct .mt{margin:2px 0}
+.crop{display:block;margin:6px auto 10px;border-radius:12px;touch-action:none;cursor:grab;background:#000;outline:2px solid var(--acc)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);
+const TYPES={album:{label:"Albums",one:"Album",hint:"9+ songs",ok:n=>n>=9},ep:{label:"EPs",one:"EP",hint:"3–7 songs",ok:n=>n>=3&&n<=7},single:{label:"Singles",one:"Single",hint:"1–2 songs",ok:n=>n>=1&&n<=2}};
+const SORTS=[["modified","Date modified"],["created","Date created"],["alpha","Alphabetical"],["status","Status"],["custom","Custom order"]];
+let S={folders:[],tracks:[],sort:{hub:"modified",folder:"modified"},cfg:{theme:"auto",mode:"solid",a:{h:195,s:85,l:42},b:{h:275,s:80,l:58}}};
+let KEY="az1",ACC={users:{},cur:null};
+const blank=()=>({folders:[],tracks:[],sort:{hub:"modified",folder:"modified"},cfg:{theme:"auto",mode:"solid",a:{h:195,s:85,l:42},b:{h:275,s:80,l:58}}});
+const loadData=()=>{S=blank();try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(blank(),JSON.parse(r))}catch(e){}};
+try{ACC=Object.assign(ACC,JSON.parse(localStorage.getItem("az-accts")||"{}"))}catch(e){}
+if(ACC.cur&&ACC.users[ACC.cur]){KEY="az1:"+ACC.cur;loadData()}else ACC.cur=null;
+const save=()=>{if(!ACC.cur)return;S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudPush()};
+let view={name:"hub"};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=t=>new Date(t).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+const folderOf=id=>S.folders.find(f=>f.id===id);
+const trackOf=id=>S.tracks.find(t=>t.id===id);
+const count=fid=>S.tracks.filter(t=>t.folderId===fid).length;
+function sorted(list,m){const a=[...list];
+ if(m==="created")a.sort((x,y)=>y.created-x.created);
+ else if(m==="alpha")a.sort((x,y)=>x.name.localeCompare(y.name,undefined,{sensitivity:"base"}));
+ else if(m==="status")a.sort((x,y)=>STAT.findIndex(s=>s[0]===(y.status||"Idea"))-STAT.findIndex(s=>s[0]===(x.status||"Idea")));
+ else if(m==="custom")a.sort((x,y)=>x.order-y.order);
+ else a.sort((x,y)=>y.modified-x.modified);
+ return a}
+const nextOrder=l=>l.reduce((m,x)=>Math.max(m,x.order),-1)+1;
+
+function modal(title,o,cb){
+ const m=document.createElement("div");m.className="modal";
+ m.innerHTML=`<div class="sheet"><h3>${esc(title)}</h3>${o.msg?`<p>${esc(o.msg)}</p>`:""}${o.value!==undefined?`<input id="mi" value="${esc(o.value)}" maxlength="80" placeholder="${esc(o.ph||"")}">`:""}<div class="btns"><button data-x>Cancel</button><button class="pri ${o.danger?"dng":""}" data-ok>${o.ok||"Save"}</button></div></div>`;
+ document.body.appendChild(m);
+ const inp=m.querySelector("#mi");if(inp){inp.focus();inp.select()}
+ const done=ok=>{const v=inp?inp.value.trim():true;m.remove();if(ok)cb(v)};
+ m.addEventListener("click",e=>{if(e.target===m||e.target.dataset.x!==undefined)done(false);else if(e.target.dataset.ok!==undefined)done(true)});
+ if(inp)inp.addEventListener("keydown",e=>{if(e.key==="Enter")done(true);if(e.key==="Escape")done(false)});
+}
+let ri=0,rec=null;
+const topbar=b=>`<div class="tb">${b||"<span></span>"}<button class="ib gear" data-act="settings" aria-label="Settings">⚙</button></div>`;
+const cvEl=(it,k,cls="")=>{const f=k==="t"?folderOf(it.folderId):null,src=it.cover||(f&&f.cover);return `<div class="cv ${cls}" data-act="cover" data-k="${k}" data-cid="${it.id}" title="Cover art" style="${src?`background-image:url(${src})`:""}">${src?"":"♪"}</div>`};
+const fmtDur=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+const hsl=x=>`hsl(${x.h} ${x.s}% ${x.l}%)`,fxc=document.createElement("canvas");fxc.id="fx";document.body.prepend(fxc);
+let fx={on:false,sh:[],raf:0,last:0,W:0,H:0};
+const fxSize=()=>{const d=devicePixelRatio||1;fx.W=innerWidth;fx.H=innerHeight;fxc.width=fx.W*d;fxc.height=fx.H*d;fxc.getContext("2d").setTransform(d,0,0,d,0,0)};
+addEventListener("resize",()=>{if(fx.on)fxSize()});
+function fxPts(){const k=Math.random(),p=[];
+ if(k<.15)return null;
+ if(k<.4){const n=[3,4,5,6,8][Math.random()*5|0];for(let i=0;i<n;i++){const a=i/n*6.283;p.push([Math.cos(a),Math.sin(a)])}}
+ else if(k<.55){const n=4+(Math.random()*3|0);for(let i=0;i<n*2;i++){const a=i/(n*2)*6.283,r=i%2?.45:1;p.push([Math.cos(a)*r,Math.sin(a)*r])}}
+ else{const n=5+(Math.random()*5|0);for(let i=0;i<n;i++){const a=(i+Math.random()*.6)/n*6.283,r=.4+Math.random()*.6;p.push([Math.cos(a)*r,Math.sin(a)*r])}}
+ return p}
+function fxReset(s,init){const r=(a,b)=>a+Math.random()*(b-a);
+ s.p=fxPts();s.r=r(8,44);s.x=r(0,fx.W);s.y=init?r(-20,fx.H):-s.r-r(0,160);s.vy=r(22,110);s.rot=r(0,6.28);s.vr=r(-1,1);s.ph=r(0,6.28);s.fq=r(.4,1.4);s.amp=r(4,26);s.al=r(.1,.3);s.ci=Math.random()<.5?0:1;return s}
+function fxLoop(t){if(!fx.on)return;
+ const dt=Math.min(.05,(t-fx.last)/1000||0),g=fxc.getContext("2d"),c=S.cfg,cols=[hsl(c.a),hsl(c.mode==="grad"?c.b:c.a)];fx.last=t;g.clearRect(0,0,fx.W,fx.H);
+ for(const s of fx.sh){s.y+=s.vy*dt;s.rot+=s.vr*dt;if(s.y-s.r>fx.H+20)fxReset(s,false);
+  g.save();g.translate(s.x+Math.sin(t/1000*s.fq+s.ph)*s.amp,s.y);g.rotate(s.rot);g.globalAlpha=s.al;g.fillStyle=cols[s.ci];g.beginPath();
+  if(!s.p)g.arc(0,0,s.r,0,6.283);else s.p.forEach((q,i)=>g[i?"lineTo":"moveTo"](q[0]*s.r,q[1]*s.r));
+  g.closePath();g.fill();g.restore()}
+ fx.raf=requestAnimationFrame(fxLoop)}
+function fxSync(){const want=S.cfg.fx!=="off"&&!matchMedia("(prefers-reduced-motion:reduce)").matches;
+ if(want&&!fx.on){fx.on=true;fxSize();if(!fx.sh.length)for(let i=0;i<28;i++)fx.sh.push(fxReset({},true));fx.last=performance.now();fx.raf=requestAnimationFrame(fxLoop)}
+ else if(!want&&fx.on){fx.on=false;cancelAnimationFrame(fx.raf);fxc.getContext("2d").clearRect(0,0,fx.W,fx.H)}}
+function applyCfg(){const c=S.cfg,hs=x=>`hsl(${x.h} ${x.s}% ${x.l}%)`,R=document.documentElement,st=R.style;
+ st.setProperty("--acc",hs(c.a));st.setProperty("--accg",c.mode==="grad"?`linear-gradient(120deg,${hs(c.a)},${hs(c.b)})`:hs(c.a));
+ st.setProperty("--onacc",(c.mode==="grad"?(c.a.l+c.b.l)/2:c.a.l)>58?"#06141c":"#fff");
+ c.theme==="auto"?R.removeAttribute("data-theme"):R.setAttribute("data-theme",c.theme);fxSync()}
+applyCfg();
+function settings(){
+ const c=S.cfg;let sel="a";c.fx=c.fx||"on";
+ const m=document.createElement("div");m.className="modal";
+ m.innerHTML=`<div class="sheet"><h3>Settings</h3>${acctHtml()}<label class="l">Appearance</label><div class="seg" data-g="theme">${[["light","Light"],["dark","Dark"],["auto","System"]].map(x=>`<button data-v="${x[0]}">${x[1]}</button>`).join("")}</div><label class="l">Falling shapes</label><div class="seg" data-g="fx"><button data-v="on">On</button><button data-v="off">Off</button></div><label class="l">Accent color</label><div class="seg" data-g="mode"><button data-v="solid">Solid</button><button data-v="grad">Gradient</button></div><div class="wheel" id="wh"><i id="kn"></i></div><div class="sw" id="sw"><button data-s="a" aria-label="First color"></button><button data-s="b" aria-label="Second color"></button></div><input type="range" id="lt" min="25" max="80" aria-label="Lightness"><div class="prev">Preview</div><label class="l">Backup</label><div class="bk"><button data-bk>Copy backup</button><button data-rs>Restore</button></div><div class="btns"><button class="pri" data-x>Done</button></div></div>`;
+ document.body.appendChild(m);
+ const wh=m.querySelector("#wh"),kn=m.querySelector("#kn"),lt=m.querySelector("#lt"),sw=m.querySelector("#sw"),hs=x=>`hsl(${x.h} ${x.s}% ${x.l}%)`;
+ const ui=()=>{if(c.mode==="solid")sel="a";
+  m.querySelectorAll(".seg button").forEach(b=>b.classList.toggle("on",c[b.parentNode.dataset.g]===b.dataset.v));
+  const col=c[sel],r=col.s/2,t=col.h*Math.PI/180;lt.value=col.l;
+  kn.style.left=50+r*Math.sin(t)+"%";kn.style.top=50-r*Math.cos(t)+"%";kn.style.background=hs(col);
+  sw.style.display=c.mode==="grad"?"flex":"none";
+  sw.querySelectorAll("button").forEach(b=>{b.style.background=hs(c[b.dataset.s]);b.classList.toggle("on",b.dataset.s===sel)});
+  applyCfg();save()};
+ const pt=e=>{const r=wh.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;
+  c[sel].h=Math.round((Math.atan2(dx,-dy)*180/Math.PI+360)%360);c[sel].s=Math.round(Math.min(1,Math.hypot(dx,dy)/(r.width/2))*100);ui()};
+ wh.addEventListener("pointerdown",e=>{wh.setPointerCapture(e.pointerId);pt(e)});
+ wh.addEventListener("pointermove",e=>{if(e.buttons)pt(e)});
+ lt.addEventListener("input",()=>{c[sel].l=+lt.value;ui()});
+ m.addEventListener("click",e=>{const d=e.target.dataset;
+  if(e.target===m||d.x!==undefined){m.remove();return}
+  if(d.v!==undefined){c[e.target.parentNode.dataset.g]=d.v;ui()}else if(d.s){sel=d.s;ui()}else if(d.bk!==undefined)backup(e.target);else if(d.rs!==undefined)restore();else if(d.ep!==undefined){m.remove();editProfile()}else if(d.pw!==undefined){m.remove();changePw()}else if(d.so!==undefined){m.remove();signOut()}else if(d.da!==undefined){m.remove();delAcct()}});
+ ui()}
+function cropper(img,cb){
+ const V=Math.min(300,innerWidth-72),m=document.createElement("div");m.className="modal";
+ m.innerHTML=`<div class="sheet"><h3>Crop cover</h3><canvas id="cc" class="crop" width="${V}" height="${V}"></canvas><label class="l">Zoom · drag the image to reposition</label><input type="range" id="cz" min="1" max="4" step="0.01" value="1" style="width:100%;accent-color:var(--acc)"><div class="btns"><button data-x>Cancel</button><button class="pri" data-ok>Use image</button></div></div>`;
+ document.body.appendChild(m);
+ const c=m.querySelector("#cc"),g=c.getContext("2d"),z=m.querySelector("#cz"),base=V/Math.min(img.width,img.height);
+ let zoom=1,cx=img.width/2,cy=img.height/2,last=null;
+ const cl=()=>{const hw=V/(2*base*zoom);cx=Math.max(hw,Math.min(img.width-hw,cx));cy=Math.max(hw,Math.min(img.height-hw,cy));return hw};
+ const draw=(ctx,size)=>{const hw=cl();ctx.drawImage(img,cx-hw,cy-hw,hw*2,hw*2,0,0,size,size)};
+ const paint=()=>{g.clearRect(0,0,V,V);draw(g,V)};
+ c.addEventListener("pointerdown",e=>{c.setPointerCapture(e.pointerId);last=[e.clientX,e.clientY]});
+ c.addEventListener("pointermove",e=>{if(!last)return;cx-=(e.clientX-last[0])/(base*zoom);cy-=(e.clientY-last[1])/(base*zoom);last=[e.clientX,e.clientY];paint()});
+ c.addEventListener("pointerup",()=>last=null);c.addEventListener("pointercancel",()=>last=null);
+ z.addEventListener("input",()=>{zoom=+z.value;paint()});
+ 
+ m.addEventListener("click",e=>{const d=e.target.dataset;if(e.target===m||d.x!==undefined)m.remove();
+  else if(d.ok!==undefined){const o=document.createElement("canvas");o.width=o.height=400;draw(o.getContext("2d"),400);m.remove();cb(o.toDataURL("image/jpeg",.85))}});
+ paint()}
+function pickCover(cb){const i=document.createElement("input");i.type="file";i.accept="image/*";
+ i.onchange=()=>{const f=i.files[0];if(!f)return;const img=new Image(),u=URL.createObjectURL(f);img.onload=()=>{URL.revokeObjectURL(u);cropper(img,cb)};img.src=u};i.click()}
+const GENRES=["Pop","Rock","Hip-hop","R&B","Indie","Electronic","Folk","Country","Jazz","Metal","Punk","Soul","Lo-fi","Ambient"];
+function detailsForm(k,it,ctx){
+ const isF=k==="f",nw=!it,T=isF?TYPES[nw?ctx:it.type]:null,pf=isF?null:folderOf(nw?ctx:it.folderId),d=it||{},cover={v:d.cover};
+ const fields=isF?[["name","Name"],["genre","Genre(s)","tags"],["mood","Mood or theme"],["date","Target release","date"],["notes","Description","area"]]:[["name","Title"],["genre","Genre(s)","tags"],["bpm","Tempo (BPM)","number"],["mood","Mood or vibe"]];
+ const val=f=>f==="genre"&&nw&&!isF&&pf?(pf.genre||""):(d[f]||"");
+ const mvSel=!isF&&!nw?`<label class="l">Folder</label><select id="mv">${S.folders.map(f=>`<option value="${f.id}" ${f.id===d.folderId?"selected":""}>${esc(f.name)}</option>`).join("")}</select>`:"";
+ const m=document.createElement("div");m.className="modal";
+ m.innerHTML=`<div class="sheet"><h3>${nw?"New "+(isF?T.one:"track"):"Details"}</h3><div class="hd" style="margin:0 0 4px"><div class="cv big" id="fc"></div><span class="mt">Cover art, optional${isF?"":". Leave empty to use the folder cover."}</span></div>${fields.map(([f,l,t])=>`<label class="l">${l}</label>${t==="tags"?`<div class="tags" id="gt" style="flex:none"></div>`:t==="area"?`<textarea class="nts" data-f="${f}" style="min-height:64px">${esc(val(f))}</textarea>`:`<input data-f="${f}" type="${t||"text"}" ${f==="genre"?'list="gl2"':""} ${f==="sig"?'list="sl"':""} ${t==="number"?'inputmode="numeric" min="20" max="300"':""} value="${esc(val(f))}">`}`).join("")}${mvSel}<datalist id="gl2">${allGenres().map(g=>`<option value="${esc(g)}">`).join("")}</datalist><datalist id="sl">${["4/4","3/4","6/8","5/4","7/8","12/8"].map(g=>`<option value="${g}">`).join("")}</datalist><div class="btns"><button data-x>Cancel</button>${!isF&&!nw?`<button data-dup>Duplicate</button>`:""}<button class="pri" data-ok>${nw?(isF?"Create "+T.one:"Create and open studio"):"Save"}</button></div></div>`;
+ document.body.appendChild(m);
+ const gv={v:val("genre")};tagInput(m.querySelector("#gt"),gv.v,x=>gv.v=x,"gl2");
+ const fc=m.querySelector("#fc"),setCv=()=>{fc.style.backgroundImage=cover.v?`url(${cover.v})`:"";fc.textContent=cover.v?"":"♪"};setCv();
+ const done=()=>{const v={};m.querySelectorAll("[data-f]").forEach(e=>v[e.dataset.f]=e.value.trim());
+  v.genre=gv.v;const n=Date.now();if(!v.name)v.name=nw?(isF?"Untitled "+T.one:"Untitled"):d.name;if(cover.v)v.cover=cover.v;
+  if(nw&&isF){S.folders.push({id:uid(),type:ctx,created:n,modified:n,order:nextOrder(S.folders.filter(f=>f.type===ctx)),...v});save();m.remove();render()}
+  else if(nw){const t={id:uid(),folderId:ctx,lyrics:"",notes:"",created:n,modified:n,order:nextOrder(S.tracks.filter(x=>x.folderId===ctx)),...v};S.tracks.push(t);pf.modified=n;save();m.remove();view={name:"studio",id:t.id};render()}
+  else{Object.assign(d,v);const mv=m.querySelector("#mv");if(mv&&mv.value!==d.folderId){d.folderId=mv.value;d.order=nextOrder(S.tracks.filter(x=>x.folderId===mv.value));const nf=folderOf(mv.value);if(nf)nf.modified=n}d.modified=n;save();m.remove();render()}};
+ m.addEventListener("click",e=>{const x=e.target.dataset;if(e.target===m||x.x!==undefined)m.remove();else if(x.ok!==undefined)done();else if(x.dup!==undefined){const n=Date.now();S.tracks.push({...d,id:uid(),name:d.name+" copy",created:n,modified:n,order:nextOrder(S.tracks.filter(z=>z.folderId===d.folderId)),memos:[]});save();m.remove();render()}else if(e.target===fc)pickCover(u=>{cover.v=u;setCv()})});
+ const f1=m.querySelector("[data-f]");f1&&f1.focus()}
+function pickCoverOld(cb){const i=document.createElement("input");i.type="file";i.accept="image/*";
+ i.onchange=()=>{const f=i.files[0];if(!f)return;const img=new Image(),u=URL.createObjectURL(f);
+  img.onload=()=>{const s=Math.min(img.width,img.height),c=document.createElement("canvas");c.width=c.height=400;
+   c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,400,400);URL.revokeObjectURL(u);cb(c.toDataURL("image/jpeg",.82))};img.src=u};i.click()}
+function coverMenu(it,isTrack){const m=document.createElement("div");m.className="modal";
+ m.innerHTML=`<div class="sheet"><h3>Cover art</h3><p>${isTrack?"Tracks without their own cover use the cover of the folder they are in.":"Every track in this folder without its own cover will use this one."}</p><div class="btns"><button data-x>Cancel</button>${it.cover?`<button data-r>Remove</button>`:""}<button class="pri" data-u>Upload image</button></div></div>`;
+ document.body.appendChild(m);
+ m.onclick=e=>{const d=e.target.dataset;if(e.target===m||d.x!==undefined)m.remove();
+  else if(d.r!==undefined){delete it.cover;m.remove();save();render()}
+  else if(d.u!==undefined)pickCover(u=>{it.cover=u;it.modified=Date.now();m.remove();save();render()})}}
+let idb;const db=()=>idb||(idb=new Promise((ok,no)=>{try{const q=indexedDB.open("az-memos",1);q.onupgradeneeded=()=>q.result.createObjectStore("m");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}catch(e){no(e)}}));
+const idbop=(mode,fn)=>db().then(d=>new Promise((ok,no)=>{const tx=d.transaction("m",mode),r=fn(tx.objectStore("m"));tx.oncomplete=()=>ok(r.result);tx.onerror=()=>no(tx.error)}));
+async function memosUI(t){
+ const items=t.memos||[];
+ const urls=await Promise.all(items.map(m=>idbop("readonly",s=>s.get(m.id)).then(b=>b?URL.createObjectURL(b):"").catch(()=>"")));
+ const box=$("#mm");if(!box||view.id!==t.id)return;
+ box.innerHTML=`<div class="sh"><h2 style="font-size:18px">Voice memos</h2><button class="rec" data-act="rec" id="rb">● Record</button></div>`+(items.length?items.map((m,i)=>`<div class="memo"><div class="mh"><span>${esc(m.name)}</span><span class="mt">${fmtDur(m.dur)}</span><button class="ib" data-act="mren" data-mid="${m.id}" aria-label="Rename memo">✎</button><button class="ib" data-act="mdel" data-mid="${m.id}" aria-label="Delete memo">✕</button></div><audio controls preload="metadata" src="${urls[i]}"></audio></div>`).join(""):`<div class="empty">No memos yet. Tap Record to capture a hook or melody.</div>`);
+ if(rec&&rec.tid===t.id){const b=$("#rb");b.classList.add("on");b.textContent="■ Stop "+fmtDur((Date.now()-rec.start)/1000)}}
+async function toggleRec(t){
+ if(rec){rec.mr.stop();return}
+ try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const mr=new MediaRecorder(stream),chunks=[];rec={mr,start:Date.now(),tid:t.id};
+  mr.ondataavailable=e=>chunks.push(e.data);
+  mr.onstop=async()=>{stream.getTracks().forEach(x=>x.stop());clearInterval(rec.iv);const dur=(Date.now()-rec.start)/1000;rec=null;
+   const blob=new Blob(chunks,{type:mr.mimeType}),id=uid();
+   try{await idbop("readwrite",s=>s.put(blob,id))}catch(e){modal("Memo not saved",{msg:"This browser blocked storage for recordings.",ok:"OK"},()=>{});return}
+   (t.memos=t.memos||[]).push({id,name:"Memo "+(t.memos.length+1),dur,created:Date.now()});t.modified=Date.now();save();memosUI(t)};
+  mr.start();rec.iv=setInterval(()=>{const b=$("#rb");if(b)b.textContent="■ Stop "+fmtDur((Date.now()-rec.start)/1000)},250);
+  const b=$("#rb");b.classList.add("on");b.textContent="■ Stop 0:00"
+ }catch(e){rec=null;modal("Microphone unavailable",{msg:"Allow microphone access for this page to record voice memos.",ok:"OK"},()=>{})}}
+const STAT=[["Idea","#8a96a3"],["Writing","#e0a030"],["Recording","#e5484d"],["Mixing","#9b6cf0"],["Finished","#30a46c"]];
+const stEl=(it,k)=>{const s=STAT.find(x=>x[0]===it.status)||STAT[0];return `<button class="st" data-act="status" data-k="${k}" data-cid="${it.id}" style="--c:${s[1]}">${s[0]}</button>`};
+function statusMenu(it){const m=document.createElement("div");m.className="modal";
+ m.innerHTML=`<div class="sheet"><h3>Status</h3>${STAT.map(s=>`<button class="stopt" data-v="${s[0]}" style="--c:${s[1]}">${s[0]}${(it.status||"Idea")===s[0]?" ✓":""}</button>`).join("")}<div class="btns"><button data-x>Cancel</button></div></div>`;
+ document.body.appendChild(m);
+ m.onclick=e=>{const d=e.target.dataset;if(e.target===m||d.x!==undefined)m.remove();else if(d.v){it.status=d.v;it.modified=Date.now();m.remove();save();render()}}}
+let met={on:false,ac:null,next:0,beat:0,timer:0};
+function metStart(){const i=$("#tb");let bpm=+i.value;if(!(bpm>=20&&bpm<=300)){i.value=120;i.dispatchEvent(new Event("input"))}
+ met.ac=met.ac||new (window.AudioContext||window.webkitAudioContext)();met.ac.resume();
+ met.on=true;met.beat=0;met.next=met.ac.currentTime+.08;met.timer=setInterval(metTick,25);$("#mp").textContent="■ Stop"}
+function metTick(){const i=$("#tb");if(!i){metStop();return}
+ const bpm=Math.max(20,Math.min(300,+i.value||120));
+ while(met.next<met.ac.currentTime+.12){const o=met.ac.createOscillator(),g=met.ac.createGain(),b=met.beat,at=met.next;
+  o.frequency.value=b%4?800:1200;g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.5,at+.002);g.gain.exponentialRampToValueAtTime(.0001,at+.05);
+  o.connect(g);g.connect(met.ac.destination);o.start(at);o.stop(at+.06);
+  setTimeout(()=>{const d=$("#md");if(d){d.classList.remove("hit");void d.offsetWidth;d.classList.add("hit")}},Math.max(0,(at-met.ac.currentTime)*1000));
+  met.next+=60/bpm;met.beat++}}
+function metStop(){clearInterval(met.timer);met.on=false;const b=$("#mp");if(b)b.textContent="▶ Metronome"}
+let taps=[];
+function tagInput(host,val,cb,list){
+ let tags=(val||"").split(",").map(s=>s.trim()).filter(Boolean);
+ const out=()=>cb(tags.join(", "));
+ const draw=focus=>{host.innerHTML=tags.map((g,i)=>`<span class="tag">${esc(g)}<b data-i="${i}" aria-label="Remove ${esc(g)}">×</b></span>`).join("")+`<input list="${list}" placeholder="${tags.length?"Add another":"Type any genre"}" aria-label="Add genre"><button type="button" class="tagadd" aria-label="Add">+</button>`;
+  const inp=host.querySelector("input"),ab=host.querySelector(".tagadd");ab.addEventListener("pointerdown",e=>e.preventDefault());ab.addEventListener("click",()=>add(true));
+  const add=f=>{inp.value.split(",").map(s=>s.trim()).filter(Boolean).forEach(g=>{if(!tags.some(x=>x.toLowerCase()===g.toLowerCase()))tags.push(g)});out();draw(f)};
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===","){e.preventDefault();add(true)}else if(e.key==="Backspace"&&!inp.value&&tags.length){tags.pop();out();draw(true)}});
+  inp.addEventListener("input",e=>{if(!e.inputType||e.inputType==="insertReplacementText"||inp.value.includes(","))add(true)});
+  inp.addEventListener("blur",()=>{if(inp.value.trim())add(false)});
+  if(focus)inp.focus()};
+ host.addEventListener("click",e=>{const i=e.target.dataset.i;if(i!==undefined){tags.splice(+i,1);out();draw(false)}});
+ draw(false)}
+document.addEventListener("input",e=>{if(!e.target.classList.contains("srch"))return;const q=e.target.value.toLowerCase();document.querySelectorAll(".row").forEach(r=>r.style.display=r.textContent.toLowerCase().includes(q)?"":"none")});
+const allGenres=()=>{const s=new Set(GENRES);[...S.folders,...S.tracks].forEach(x=>(x.genre||"").split(",").map(g=>g.trim()).filter(Boolean).forEach(g=>s.add(g)));return [...s]};
+function backup(btn){const txt=JSON.stringify(S);navigator.clipboard?navigator.clipboard.writeText(txt).then(()=>btn.textContent="Copied",()=>btn.textContent="Copy blocked"):(btn.textContent="Copy blocked")}
+function restore(){const m=document.createElement("div");m.className="modal";
+ m.innerHTML=`<div class="sheet"><h3>Restore backup</h3><p>Paste a backup below. This replaces everything currently in the app.</p><textarea class="nts" id="rt" placeholder="Paste backup here"></textarea><p class="mt" id="re"></p><div class="btns"><button data-x>Cancel</button><button class="pri dng" data-ok>Replace everything</button></div></div>`;
+ document.body.appendChild(m);
+ m.onclick=e=>{const d=e.target.dataset;if(e.target===m||d.x!==undefined)m.remove();
+  else if(d.ok!==undefined){try{const o=JSON.parse($("#rt").value);if(!Array.isArray(o.folders)||!Array.isArray(o.tracks))throw 0;
+   S=Object.assign({folders:[],tracks:[],sort:{hub:"modified",folder:"modified"},cfg:S.cfg},o);save();document.querySelectorAll(".modal").forEach(x=>x.remove());applyCfg();render()}catch(_){$("#re").textContent="That isn’t a valid backup."}}}}
+const EMAIL=/^\S+@\S+\.\S+$/;
+const saveAcc=()=>{try{localStorage.setItem("az-accts",JSON.stringify(ACC))}catch(e){}};
+const b64=u=>btoa(String.fromCharCode(...u)),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function hashPw(pw,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);return b64(new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:150000},k,256)))}
+const cloud={db:null,id:null,ok:false,t:0,busy:false};
+const cdoc=k=>cloud.db.doc("data/users/"+cloud.id+"/"+k);
+async function cloudPushAcct(){if(!cloud.ok)return;try{await cdoc("accts").set({users:ACC.users})}catch(e){}}
+function cloudPush(){if(!cloud.ok)return;clearTimeout(cloud.t);cloud.t=setTimeout(cloudRun,4000)}
+async function cloudRun(){if(!cloud.ok||!ACC.cur)return;if(cloud.busy){cloudPush();return}cloud.busy=true;
+ try{const un=ACC.cur,s=JSON.stringify(S),n=Math.ceil(s.length/120000)||1;
+  for(let i=0;i<n;i++)await cdoc("d_"+un+"_"+i).set({s:s.slice(i*120000,(i+1)*120000)});
+  await cdoc("meta_"+un).set({n,updated:S.updated||0})}catch(e){}
+ cloud.busy=false}
+async function cloudPull(){if(!cloud.ok||!ACC.cur)return;const un=ACC.cur;
+ try{const m=await cdoc("meta_"+un).get();if(!m.exists){cloudPush();return}const md=m.data();if(md.updated<=(S.updated||0))return;
+  let s="";for(let i=0;i<md.n;i++){const c=await cdoc("d_"+un+"_"+i).get();s+=c.exists?c.data().s:""}
+  if(ACC.cur!==un)return;S=Object.assign(blank(),JSON.parse(s));try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}applyCfg();render()}catch(e){}}
+(async()=>{try{if(!window.claude)return;const u=await claude.use("user"),d=await claude.use("db");if(!u||!d)return;const id=await u.id();if(!id)return;
+ cloud.db=d;cloud.id=id;cloud.ok=true;
+ const a=await cdoc("accts").get();if(a.exists){const us=a.data().users||{};let ch=0;for(const k in us)if(!ACC.users[k]){ACC.users[k]=us[k];ch=1}if(ch){saveAcc();if(!ACC.cur&&!auth.m)render()}}
+ if(ACC.cur){cloudPushAcct();cloudPull()}}catch(e){}})();
+function enter(un){ACC.cur=un;saveAcc();KEY="az1:"+un;loadData();applyCfg();view={name:"hub"};render();cloudPushAcct();cloudPull()}
+async function signUp(f){const em=f.email.trim().toLowerCase(),un=f.user.trim().toLowerCase(),nm=f.name.trim();
+ if(!EMAIL.test(em))return "Enter a valid email address.";
+ if(!/^[a-z0-9_]{3,20}$/.test(un))return "Username: 3–20 letters, numbers or underscores.";
+ if(!nm||nm.length>40)return "Enter a display name (up to 40 characters).";
+ if(f.pw.length<8)return "Password must be at least 8 characters.";
+ if(f.pw!==f.pw2)return "Passwords don’t match.";
+ if(ACC.users[un])return "That username is already taken.";
+ if(Object.values(ACC.users).some(u=>u.email===em))return "That email already has an account.";
+ const salt=crypto.getRandomValues(new Uint8Array(16)),first=!Object.keys(ACC.users).length;
+ ACC.users[un]={email:em,name:nm,salt:b64(salt),hash:await hashPw(f.pw,salt),created:Date.now()};
+ if(first){const old=localStorage.getItem("az1");if(old)try{localStorage.setItem("az1:"+un,old)}catch(e){}}
+ enter(un);return ""}
+async function signIn(id,pw){const q=id.trim().toLowerCase(),un=ACC.users[q]?q:Object.keys(ACC.users).find(k=>ACC.users[k].email===q),u=ACC.users[un];
+ if(!u)return "No account found with that username or email.";
+ if(await hashPw(pw,unb(u.salt))!==u.hash)return "Incorrect password.";
+ enter(un);return ""}
+function signOut(){ACC.cur=null;saveAcc();S=blank();applyCfg();render()}
+function auth(a){
+ const up=(auth.m||(Object.keys(ACC.users).length?"in":"up"))==="up";
+ const F=(id,t,p,ac)=>`<input id="${id}" type="${t}" placeholder="${p}" autocomplete="${ac}" autocapitalize="off" autocorrect="off">`;
+ a.innerHTML=`<div class="tb"><span></span></div><h1>Absolute <b>Zero</b></h1><p class="sub">${up?"Create an account to keep your songs in one place.":"Sign in to your songs."}</p><div class="seg"><button data-am="in" class="${up?"":"on"}">Sign in</button><button data-am="up" class="${up?"on":""}">Create account</button></div><div class="af">${up?F("a_em","email","Email","email")+F("a_un","text","Username","username")+F("a_nm","text","Display name","name")+F("a_pw","password","Password (8+ characters)","new-password")+F("a_p2","password","Confirm password","new-password"):F("a_un","text","Username or email","username")+F("a_pw","password","Password","current-password")}<p class="err" id="ae"></p><button class="add" id="ago" style="width:100%;padding:12px">${up?"Create account":"Sign in"}</button></div><p class="mt" style="margin-top:14px">${cloud.ok?"Cloud sync is available on this page, so your songs follow your account.":"Your songs are saved on this device."}</p>`;
+ a.querySelectorAll("[data-am]").forEach(b=>b.onclick=()=>{auth.m=b.dataset.am;auth(a)});
+ const v=id=>{const e=$("#"+id);return e?e.value:""};
+ $("#ago").onclick=async()=>{const btn=$("#ago");btn.disabled=true;btn.textContent="Working…";
+  const er=up?await signUp({email:v("a_em"),user:v("a_un"),name:v("a_nm"),pw:v("a_pw"),pw2:v("a_p2")}):await signIn(v("a_un"),v("a_pw"));
+  if(er){$("#ae").textContent=er;btn.disabled=false;btn.textContent=up?"Create account":"Sign in"}}}
+function miniForm(title,msg,fields,ok,cb,danger){const m=document.createElement("div");m.className="modal";
+ m.innerHTML=`<div class="sheet"><h3>${esc(title)}</h3>${msg?`<p>${esc(msg)}</p>`:""}${fields.map(([k,l,t,v])=>`<label class="l">${l}</label><input data-k="${k}" type="${t||"text"}" value="${esc(v||"")}" autocomplete="off" autocapitalize="off">`).join("")}<p class="err" id="fe"></p><div class="btns"><button data-x>Cancel</button><button class="pri ${danger?"dng":""}" data-ok>${ok}</button></div></div>`;
+ document.body.appendChild(m);
+ m.onclick=async e=>{const d=e.target.dataset;if(e.target===m||d.x!==undefined)m.remove();else if(d.ok!==undefined){const v={};m.querySelectorAll("[data-k]").forEach(i=>v[i.dataset.k]=i.value);const er=await cb(v);if(er)m.querySelector("#fe").textContent=er;else m.remove()}}}
+function editProfile(){const u=ACC.users[ACC.cur];miniForm("Edit profile","",[["name","Display name","text",u.name],["email","Email","email",u.email]],"Save",async v=>{
+ const nm=v.name.trim(),em=v.email.trim().toLowerCase();
+ if(!nm||nm.length>40)return "Enter a display name (up to 40 characters).";
+ if(!EMAIL.test(em))return "Enter a valid email address.";
+ if(Object.keys(ACC.users).some(k=>k!==ACC.cur&&ACC.users[k].email===em))return "That email belongs to another account.";
+ u.name=nm;u.email=em;saveAcc();cloudPushAcct();render();return ""})}
+function changePw(){const u=ACC.users[ACC.cur];miniForm("Change password","",[["c","Current password","password"],["n","New password (8+ characters)","password"],["n2","Confirm new password","password"]],"Update",async v=>{
+ if(await hashPw(v.c,unb(u.salt))!==u.hash)return "Current password is incorrect.";
+ if(v.n.length<8)return "Password must be at least 8 characters.";if(v.n!==v.n2)return "Passwords don’t match.";
+ const s=crypto.getRandomValues(new Uint8Array(16));u.salt=b64(s);u.hash=await hashPw(v.n,s);saveAcc();cloudPushAcct();return ""})}
+function delAcct(){const un=ACC.cur,u=ACC.users[un];miniForm("Delete account","This permanently deletes the account and all its songs from this device and from cloud sync. Enter your password to confirm.",[["p","Password","password"]],"Delete",async v=>{
+ if(await hashPw(v.p,unb(u.salt))!==u.hash)return "Incorrect password.";
+ if(cloud.ok)try{const m=await cdoc("meta_"+un).get();if(m.exists)for(let i=0;i<m.data().n;i++)await cdoc("d_"+un+"_"+i).delete();await cdoc("meta_"+un).delete()}catch(e){}
+ delete ACC.users[un];ACC.cur=null;saveAcc();try{localStorage.removeItem("az1:"+un)}catch(e){}cloudPushAcct();S=blank();applyCfg();render();return ""},1)}
+const acctHtml=()=>{const u=ACC.users[ACC.cur];return u?`<div class="acct"><b>${esc(u.name)}</b><div class="mt">@${esc(ACC.cur)} · ${esc(u.email)}</div><div class="mt">${cloud.ok?"Cloud sync on":"Saved on this device only"}</div><div class="bk" style="margin-top:8px"><button data-ep>Edit profile</button><button data-pw>Password</button></div><div class="bk"><button data-so>Sign out</button><button data-da>Delete</button></div></div>`:""};
+function sortBar(key){
+ return `<input class="srch" placeholder="Search names, genres, status" aria-label="Search"><div class="bar"><span>Sort by</span><select data-sort="${key}">${SORTS.map(s=>`<option value="${s[0]}" ${S.sort[key]===s[0]?"selected":""}>${s[1]}</option>`).join("")}</select></div>`}
+function row(it,meta){
+ return `<div class="row" data-id="${it.id}" style="--i:${ri++}"><span class="grip" title="Drag to reorder">⠿</span>${cvEl(it,it.folderId?"t":"f")}<div class="info" data-act="open"><div class="nm">${esc(it.name)}</div><div class="mt">${stEl(it,it.folderId?"t":"f")}${meta}</div></div><button class="ib" data-act="ren" aria-label="Rename">✎</button><button class="ib" data-act="del" aria-label="Delete">✕</button></div>`}
+
+function render(){if(!ACC.cur){metStop();return auth($("#app"))}ri=0;metStop();if(rec&&view.name!=="studio")rec.mr.stop();const a=$("#app");window.scrollTo(0,0);
+ if(view.name==="hub")hub(a);else if(view.name==="folder")folder(a);else studio(a)}
+
+function hub(a){
+ let h=`${topbar("")}<h1>Absolute <b>Zero</b><span class="k">0 K</span></h1><p class="sub">Hi, ${esc((ACC.users[ACC.cur]||{}).name||"")} · ${S.folders.length} projects · ${S.tracks.length} tracks · ${S.tracks.filter(t=>t.status==="Finished").length} finished</p>${sortBar("hub")}`;
+ for(const t in TYPES){const T=TYPES[t];
+  const fs=sorted(S.folders.filter(f=>f.type===t),S.sort.hub);
+  h+=`<section><div class="sh"><h2>${T.label}<small>${T.hint}</small></h2><button class="add" data-act="newf" data-t="${t}">New ${T.one}</button></div><div class="list">`+
+  (fs.length?fs.map(f=>{const n=count(f.id);
+   return row(f,`${f.genre?esc(f.genre)+" · ":""}${n} track${n===1?"":"s"} · ${n>0&&!T.ok(n)?`<span class="w">needs ${T.hint}</span>`:"Edited "+fmt(f.modified)}`)}).join(""):`<div class="empty">No ${T.label.toLowerCase()} yet. Tap New ${T.one} to start one.</div>`)+`</div></section>`}
+ a.innerHTML=h;bindDrag(a,"folder")}
+
+function folder(a){
+ const f=folderOf(view.id);if(!f){view={name:"hub"};return render()}
+ const T=TYPES[f.type],n=count(f.id);
+ const ts=sorted(S.tracks.filter(t=>t.folderId===f.id),S.sort.folder);
+ a.innerHTML=`${topbar(`<button class="back" data-act="home">‹ Hub</button>`)}<div class="hd">${cvEl(f,"f","big")}<div><h1 style="font-size:28px;margin:0">${esc(f.name)}</h1><p class="sub" style="margin:2px 0 0">${T.one} · ${n} track${n===1?"":"s"} · ${n>0&&!T.ok(n)?`<span style="color:var(--warn)">needs ${T.hint}</span>`:T.hint}</p>
+ </div></div>${(()=>{const x=S.tracks.filter(t=>t.folderId===f.id&&t.status==="Finished").length;return n?`<div class="prog"><i style="width:${100*x/n}%"></i></div><p class="mt" style="margin:4px 0 10px">${x} of ${n} finished</p>`:""})()}<div class="sh"><span></span><button class="add" data-act="newt">New track</button></div>${sortBar("folder")}
+ <div class="list">${ts.length?ts.map(t=>row(t,`${t.genre?esc(t.genre)+" · ":""}${t.bpm?t.bpm+" BPM · ":""}Edited ${fmt(t.modified)}`)).join(""):`<div class="empty">No tracks yet. Tap New track to open the studio.</div>`}</div>`;
+ bindDrag(a,"track")}
+
+function studio(a){
+ const t=trackOf(view.id);if(!t){view={name:"hub"};return render()}
+ const f=folderOf(t.folderId);
+ a.innerHTML=`${topbar(`<button class="back" data-act="tofolder">‹ ${esc(f?f.name:"Back")}</button>`)}
+ <div class="hd">${cvEl(t,"t","big")}<input class="tt" id="tn" value="${esc(t.name)}" maxlength="80" placeholder="Track title"></div>
+ <div class="meta"><div class="tags" id="tg"></div><datalist id="gl">${allGenres().map(g=>`<option value="${esc(g)}">`).join("")}</datalist><input id="tb" type="number" inputmode="numeric" min="20" max="300" value="${esc(t.bpm)}" placeholder="BPM"></div>
+ <div class="meta"><input id="tm" value="${esc(t.mood)}" placeholder="Mood or vibe">${stEl(t,"t")}</div>
+ <div class="metro"><button class="pri" id="mp" data-act="met">▶ Metronome</button>${[-5,-1,1,5].map(d=>`<button class="ib" data-act="bpm" data-d="${d}" aria-label="Tempo ${d>0?"up":"down"} ${Math.abs(d)}">${d>0?"+":"−"}${Math.abs(d)}</button>`).join("")}<button class="ib" data-act="tap">Tap tempo</button><span class="md" id="md"></span></div>
+ <div class="chips">${["Intro","Verse","Pre-Chorus","Chorus","Bridge","Outro"].map(s=>`<button data-sec="${s}">+ ${s}</button>`).join("")}</div>
+ <textarea class="lyr" id="ly" placeholder="Start writing…" spellcheck="true">${esc(t.lyrics)}</textarea>
+ <div class="stat"><span id="st1"></span><button class="ib" data-act="copy" style="padding:2px 8px;font-size:13px">Copy lyrics</button><span id="st2"></span></div><div class="chips" id="ol"></div>
+ <label class="l" for="nt">Notes</label><textarea class="nts" id="nt" placeholder="Chords, references, ideas">${esc(t.notes)}</textarea><div class="memos" id="mm"></div>`;
+ const ly=$("#ly");
+ const syl=w=>{w=w.toLowerCase().replace(/[^a-z]/g,"");if(!w)return 0;if(w.length<=3)return 1;w=w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/,"").replace(/^y/,"");const m=w.match(/[aeiouy]{1,2}/g);return m?m.length:1};
+ const stats=()=>{const v=ly.value,lines=v.split("\n"),i=v.slice(0,ly.selectionStart).split("\n").length-1,cur=lines[i]||"";
+  const s=cur.trim().startsWith("[")?0:cur.split(/\s+/).reduce((x,w)=>x+syl(w),0);
+  $("#st1").textContent=`Line ${i+1}: ${s} syllable${s===1?"":"s"}`;
+  $("#st2").textContent=`${(v.match(/\S+/g)||[]).length} words · ${lines.filter(l=>l.trim()&&!l.trim().startsWith("[")).length} lines`};
+ let tm;const touch=()=>{t.modified=Date.now();if(f)f.modified=t.modified;clearTimeout(tm);tm=setTimeout(save,300)};
+ const bind=(id,k)=>$(id).addEventListener("input",e=>{t[k]=e.target.value;touch()});
+ tagInput($("#tg"),t.genre,v=>{t.genre=v;touch()},"gl");bind("#tm","mood");bind("#tb","bpm");bind("#nt","notes");
+ $("#tn").addEventListener("input",e=>{t.name=e.target.value.trim()||"Untitled";touch()});
+ const outl=()=>{const secs=[];ly.value.split("\n").reduce((pos,l,i)=>{if(/^\s*\[.+\]\s*$/.test(l))secs.push([l.trim().slice(1,-1),pos,i]);return pos+l.length+1},0);
+  $("#ol").innerHTML=secs.map(s=>`<button data-p="${s[1]}" data-i="${s[2]}">${esc(s[0])}</button>`).join("")};
+ $("#ol").addEventListener("click",e=>{const p=e.target.dataset.p;if(p===undefined)return;ly.focus();ly.setSelectionRange(+p,+p);ly.scrollTop=Math.max(0,e.target.dataset.i*30.6-20);stats()});
+ ly.addEventListener("input",()=>{t.lyrics=ly.value;touch();stats();outl()});
+ ["keyup","click","select"].forEach(ev=>ly.addEventListener(ev,stats));
+ a.querySelector(".chips").addEventListener("click",e=>{const s=e.target.dataset.sec;if(!s)return;
+  const p=ly.selectionStart,pre=ly.value.slice(0,p),ins=(pre&&!pre.endsWith("\n")?"\n":"")+"["+s+"]\n";
+  ly.value=pre+ins+ly.value.slice(ly.selectionEnd);ly.focus();ly.selectionStart=ly.selectionEnd=p+ins.length;ly.dispatchEvent(new Event("input"))});
+ stats();outl();
+ memosUI(t)
+}
+
+function bindDrag(root,kind){
+ root.querySelectorAll(".list").forEach(list=>{
+  list.querySelectorAll(".grip").forEach(g=>g.addEventListener("pointerdown",e=>{
+   e.preventDefault();const row=g.closest(".row");g.setPointerCapture(e.pointerId);
+   const rows=[...list.querySelectorAll(".row")],rects=rows.map(r=>r.getBoundingClientRect()),from=rows.indexOf(row),y0=e.clientY;let to=from;
+   row.classList.add("drag");
+   const mv=ev=>{row.style.transform=`translateY(${ev.clientY-y0}px)`;
+    const cy=ev.clientY;to=from;rects.forEach((r,i)=>{if(i!==from&&cy>=r.top&&cy<=r.bottom)to=i});
+    rows.forEach((r,i)=>{r.classList.toggle("before",i===to&&to<from);r.classList.toggle("after",i===to&&to>from)})};
+   const up=()=>{g.removeEventListener("pointermove",mv);g.removeEventListener("pointerup",up);g.removeEventListener("pointercancel",up);
+    if(to!==from){
+     root.querySelectorAll(".list").forEach(l=>{const ids=[...l.querySelectorAll(".row")].map(r=>r.dataset.id);
+      if(l===list){const [m]=ids.splice(from,1);ids.splice(to,0,m)}
+      ids.forEach((id,i)=>{const it=kind==="folder"?folderOf(id):trackOf(id);if(it)it.order=i})});
+     S.sort[kind==="folder"?"hub":"folder"]="custom";save()}
+    render()};
+   g.addEventListener("pointermove",mv);g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up)}))})}
+
+document.addEventListener("change",e=>{const k=e.target.dataset&&e.target.dataset.sort;if(k){S.sort[k]=e.target.value;save();render()}});
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-act]");if(!b)return;
+ const act=b.dataset.act,r=b.closest(".row"),id=r&&r.dataset.id;
+ if(act==="home"){view={name:"hub"};render()}
+ else if(act==="tofolder"){save();view={name:"folder",id:trackOf(view.id).folderId};render()}
+ else if(act==="newf"){const t=b.dataset.t;return detailsForm("f",null,t);modal("New "+TYPES[t].one,{value:"",ph:"Name",ok:"Create"},v=>{
+   const n=Date.now();S.folders.push({id:uid(),name:v||"Untitled "+TYPES[t].one,type:t,created:n,modified:n,order:nextOrder(S.folders.filter(f=>f.type===t))});save();render()})}
+ else if(act==="newt"){const n=Date.now(),f=folderOf(view.id);return detailsForm("t",null,f.id);
+   const t={id:uid(),folderId:f.id,name:"Untitled",lyrics:"",notes:"",key:"",bpm:"",created:n,modified:n,order:nextOrder(S.tracks.filter(x=>x.folderId===f.id))};
+   S.tracks.push(t);f.modified=n;save();view={name:"studio",id:t.id};render()}
+ else if(act==="settings")settings();
+ else if(act==="status"){const k=b.dataset.k;statusMenu(k==="f"?folderOf(b.dataset.cid):trackOf(b.dataset.cid))}
+ else if(act==="met")met.on?metStop():metStart();
+ else if(act==="tap"){const n=performance.now();if(taps.length&&n-taps[taps.length-1]>2000)taps=[];taps=[...taps,n].slice(-6);if(taps.length>1){const bpm=Math.round(60000/((taps[taps.length-1]-taps[0])/(taps.length-1))),i=$("#tb");i.value=Math.max(20,Math.min(300,bpm));i.dispatchEvent(new Event("input"))}}
+ else if(act==="copy"){const t=trackOf(view.id),txt=t.name+"\n\n"+t.lyrics,ok=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy lyrics",1400)};
+  navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,()=>{b.textContent="Copy blocked"}):(b.textContent="Copy blocked")}
+ else if(act==="bpm"){const i=$("#tb");i.value=Math.max(20,Math.min(300,(+i.value||120)+ +b.dataset.d));i.dispatchEvent(new Event("input"))}
+ else if(act==="cover"){const k=b.dataset.k;coverMenu(k==="f"?folderOf(b.dataset.cid):trackOf(b.dataset.cid),k==="t")}
+ else if(act==="rec")toggleRec(trackOf(view.id));
+ else if(act==="mdel"){const t=trackOf(view.id),mid=b.dataset.mid;modal("Delete memo?",{msg:"This recording will be deleted.",ok:"Delete",danger:1},()=>{t.memos=t.memos.filter(m=>m.id!==mid);idbop("readwrite",s=>s.delete(mid)).catch(()=>{});save();memosUI(t)})}
+ else if(act==="mren"){const t=trackOf(view.id),m=t.memos.find(x=>x.id===b.dataset.mid);modal("Rename memo",{value:m.name,ok:"Save"},v=>{if(v){m.name=v;save();memosUI(t)}})}
+ else if(act==="open"){if(view.name==="hub"){view={name:"folder",id}}else view={name:"studio",id};render()}
+ else if(act==="ren"){const it=view.name==="hub"?folderOf(id):trackOf(id);return detailsForm(view.name==="hub"?"f":"t",it);
+   modal("Rename",{value:it.name,ok:"Save"},v=>{if(v){it.name=v;it.modified=Date.now();save();render()}})}
+ else if(act==="del"){const isF=view.name==="hub",it=isF?folderOf(id):trackOf(id);
+   modal("Delete “"+it.name+"”?",{msg:isF?"This also deletes every track inside it.":"This track and its lyrics will be deleted.",ok:"Delete",danger:1},()=>{
+    if(isF){S.folders=S.folders.filter(f=>f.id!==id);S.tracks=S.tracks.filter(t=>t.folderId!==id)}
+    else{S.tracks=S.tracks.filter(t=>t.id!==id);const f=folderOf(view.id);if(f)f.modified=Date.now()}
+    save();render()})}
+});
+render();
+</script></body></html>
